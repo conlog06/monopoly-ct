@@ -1,0 +1,47 @@
+# Monopoly – CrafterTeam
+
+Monopoly als Spielmodus für das CrafterTeam-Netzwerk (Paper 26.3, Java 21+).
+Begehbares 37×37-Brett mit hüpfenden Figuren, Häusern und Hotels als Display-Entities, gesteuert über Hotbar und GUIs.
+
+## Features
+
+- **Physisches Brett**: wird beim Start automatisch in der Void-Welt `monopoly` gebaut (ein Brett pro Arena). Farbleisten, Besitzer-Reihe in Spielerfarbe, Gefängniszelle, Würfel-Podest mit Animation, Schilder über jedem Feld.
+- **4 Modi** (Abstimmung im Wartebereich oder fest pro Brett):
+  - **Klassisch** – echte Regeln, bis einer übrig ist (Zeitlimit optional)
+  - **Speed** – kurze Züge, Speed-Würfel (+1–3, Mr. Monopoly, Bus), Startstraßen, Runden-/Zeitlimit → größtes Vermögen gewinnt
+  - **Teams** – Teams à 2 mit gemeinsamem Konto und Besitz, keine Miete im eigenen Team
+  - **Chaos** – jede Runde ein Chaos-Ereignis, alle 2 Runden ein Minigame um Geld, Frei-Parken-Topf, doppeltes Los
+- **Komplette Regeln**: Kaufen, Versteigern, Miete (Farbgruppe ×2, Häuser, Hotels, Bahnhöfe, Werke), gleichmäßiges Bauen mit Bank-Vorrat, Hypotheken, Gefängnis (Pasch, Zahlen, Karte), Ereignis-/Gemeinschaftskarten, Handel (Straßen + Geld), Schulden & Bankrott.
+- **Minigames (Chaos)**: Reaktion, Kopfrechnen, Feld-Sprint (echt übers Brett rennen), Klick-Marathon, Geheimzahl.
+- **Reconnect**: Wer die Verbindung verliert, kann zurückkommen – bis dahin laufen seine Züge automatisch.
+
+## Netzwerk-Anbindung
+
+Gleiche Mechanik wie HideAndSeek:
+
+| Was | Wie |
+| --- | --- |
+| Server-Status / Lobby-NPC | LobbySystem-GameAPI (`setState`), sonst `ls_servers`-Heartbeat |
+| Lobby-Auswahl der Bretter | `ls_game_lobbies` (Brett, Modus, Spieler, Status) |
+| Join aus der Lobby | `ls_game_joins` → richtiges Brett |
+| Party-Join | `ls_party_members` (BungeeSystem) → gleiches Brett, im Teams-Modus gleiches Team |
+| Coins | CoinAPI des LobbySystems → `ls_players.coins` → lokal |
+| Lobby-Stats & XP | GameAPI `addStats`/`addXp` (game `monopoly`) |
+| Eigene Stats | MySQL `mono_stats`, sonst `stats.yml` |
+| Zur Lobby | BungeeCord `Connect` auf `network.lobby-server` |
+
+## Befehle
+
+| Befehl | Recht |
+| --- | --- |
+| `/mono join [Brett]`, `leave`, `spectate <Brett>`, `list`, `stats [Spieler]`, `top [Statistik]` | – |
+| `/mono start [Brett]` – Countdown auf 10 s | `monopoly.vipstart` |
+| `/mono stop`, `mode <Brett> <Modus/VOTE>`, `rebuild`, `reload`, `tp`, `info` | `monopoly.admin` |
+
+## Build
+
+```
+mvn package
+```
+
+GitHub Actions baut bei jedem Push und veröffentlicht auf `main` automatisch ein Release mit der JAR.

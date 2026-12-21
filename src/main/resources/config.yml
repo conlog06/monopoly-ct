@@ -1,0 +1,95 @@
+# ╔══════════════════════════════════════════════════════╗
+# ║  Monopoly – CrafterTeam                              ║
+# ╚══════════════════════════════════════════════════════╝
+
+# Welt, in der die Bretter automatisch gebaut werden (leere Void-Welt)
+world: monopoly
+# Anzahl Bretter/Arenen auf diesem Server (je Brett eine Runde gleichzeitig)
+arenas: 2
+
+players:
+  min: 2
+  max: 6
+  # Spieler beim Betreten des Servers direkt in eine Arena setzen (eigener Monopoly-Server)
+  auto-join: true
+
+countdown:
+  seconds: 60
+  # wenn die Arena voll ist
+  full: 10
+
+# Fester Modus pro Arena (KLASSISCH, SPEED, TEAMS, CHAOS) – leer/fehlend = Abstimmung im Wartebereich
+# fixed-modes:
+#   1: CHAOS
+fixed-modes: {}
+
+money:
+  # Bezeichnung der Spielwährung
+  symbol: 'M'
+  go-salary: 200
+  jail-fine: 50
+
+# ── Spielmodi ──────────────────────────────────────────────
+modes:
+  KLASSISCH:
+    start-money: 1500
+    turn-seconds: 60
+    # danach gewinnt das größte Vermögen (0 = kein Limit)
+    max-minutes: 60
+  SPEED:
+    start-money: 1500
+    turn-seconds: 25
+    max-minutes: 25
+    # Runden-Limit – danach gewinnt das größte Vermögen
+    max-rounds: 15
+    # zufällige Straßen für jeden zum Start
+    start-properties: 2
+  TEAMS:
+    start-money: 2000
+    turn-seconds: 60
+    max-minutes: 60
+    # Teams à 2 Spieler (bei 2–3 Spielern ohne Partner: Solo-Teams)
+    team-size: 2
+  CHAOS:
+    start-money: 1500
+    turn-seconds: 45
+    max-minutes: 40
+    # alle X Runden ein Minigame
+    minigame-every: 2
+    # Preisgeld für Platz 1, 2, 3
+    minigame-rewards: [300, 150, 75]
+    # Steuern landen im Frei-Parken-Topf
+    free-parking-pot: true
+    # genau auf Los = doppeltes Gehalt
+    double-go: true
+
+# ── Belohnungen (Netzwerk-Coins & Lobby-XP) ────────────────
+rewards:
+  win-coins: 100
+  play-coins: 20
+  minigame-coins: 10
+  win-xp: 150
+  play-xp: 40
+
+lobbysystem:
+  # LobbySystem (Modus game) auf diesem Server: Status, Stats, Lobby-XP und Coins über die GameAPI/CoinAPI
+  enabled: true
+  game-id: monopoly
+
+# Gleiche MySQL-Datenbank wie LobbySystem/BungeeSystem:
+# Statistik-Tabelle mono_stats, Lobby-Auswahl (ls_game_lobbies), Party-Join (ls_party_members), gemeinsame Coins (ls_players)
+# Aus = Statistiken lokal in plugins/Monopoly/stats.yml
+mysql:
+  enabled: false
+  host: localhost
+  port: 3306
+  database: lobby
+  user: root
+  password: ''
+  properties: 'useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8'
+
+network:
+  # Name dieses Servers im BungeeCord (wird vom BungeeSystem automatisch übernommen)
+  server-name: Monopoly-1
+  # „Zur Lobby“ / Rundenende → dieser Server. Leer = zurück in den Wartebereich
+  lobby-server: Lobby

@@ -1,0 +1,472 @@
+package de.crafterteam.monopoly.game;
+
+import de.crafterteam.monopoly.Monopoly;
+import de.crafterteam.monopoly.board.BoardView;
+import de.crafterteam.monopoly.gui.Hotbar;
+import de.crafterteam.monopoly.util.Msg;
+import de.crafterteam.monopoly.util.Sidebar;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** Ein Brett mit Wartebereich, Countdown und laufender Partie. */
+public final class Arena {
+
+    public enum State {
+        WAITING("<ok>Wartet", "WAITING"),
+        COUNTDOWN("<acc>Startet", "COUNTDOWN"),
+        INGAME("<info>Läuft", "INGAME"),
+        ENDING("<mut>Ende", "ENDING");
+
+        public final String label;
+        public final String network;
+
+        State(String label, String network) {
+            this.label = label;
+            this.network = network;
+        }
+
+        public boolean joinable() {
+            return this == WAITING || this == COUNTDOWN;
+        }
+    }
+
+    private final Monopoly plugin;
+    private final int id;
+    private final BoardView view;
+    private final Set<UUID> players = new LinkedHashSet<>();
+    private final Set<UUID> spectators = new LinkedHashSet<>();
+    private final Map<UUID, Mode> votes = new HashMap<>();
+    private final Map<UUID, Token> tokens = new HashMap<>();
+    private final Map<UUID, Integer> teams = new HashMap<>();
+    private State state = State.WAITING;
+    private int countdown = -1;
+    private Game game;
+    private Mode lastMode;
+
+    public Arena(Monopoly plugin, int id, BoardView view) {
+        this.plugin = plugin;
+        this.id = id;
+        this.view = view;
+    }
+
+    public int id() {
+        return id;
+    }
+
+    public BoardView view() {
+        return view;
+    }
+
+    public State state() {
+        return state;
+    }
+
+    public Game game() {
+        return game;
+    }
+
+    public int minPlayers() {
+        return Math.max(2, plugin.getConfig().getInt("players.min", 2));
+    }
+
+    public int maxPlayers() {
+        return Math.min(6, Math.max(2, plugin.getConfig().getInt("players.max", 6)));
+    }
+
+    public int playerCount() {
+        return players.size();
+    }
+
+    public boolean hasRoom() {
+        return players.size() < maxPlayers();
+    }
+
+    public boolean contains(Player p) {
+        return players.contains(p.getUniqueId()) || spectators.contains(p.getUniqueId());
+    }
+
+    public boolean isPlayer(UUID id) {
+        return players.contains(id);
+    }
+
+    public Set<UUID> playerIds() {
+        return players;
+    }
+
+    public List<Player> online() {
+        List<Player> l = new ArrayList<>();
+        for (UUID u : players) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) l.add(p);
+        }
+        return l;
+    }
+
+    public List<Player> spectators() {
+        List<Player> l = new ArrayList<>();
+        for (UUID u : spectators) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) l.add(p);
+        }
+        return l;
+    }
+
+    public Mode fixedMode() {
+        return Mode.parse(plugin.getConfig().getString("fixed-modes." + id));
+    }
+
+    /** Anzeigename in der Lobby-Auswahl */
+    public String mapName() {
+        Mode m = game != null ? game.mode() : fixedMode();
+        return "Brett " + id + (m != null ? " · " + m.label : "");
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Beitreten & Verlassen
+    // ══════════════════════════════════════════════════════════════
+
+    public boolean join(Player p) {
+        if (contains(p)) return true;
+        if (!state.joinable() || !hasRoom()) return false;
+        players.add(p.getUniqueId());
+        prepare(p);
+        p.teleport(view.spawn());
+        Hotbar.waiting(p, this);
+        broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>ist beigetreten <dim>(" + players.size() + "/" + maxPlayers() + ")");
+        // Party-Mitglieder automatisch ins gleiche Team
+        String party = plugin.db().party(p.getUniqueId());
+        if (party != null)
+            for (UUID o : players) {
+                if (o.equals(p.getUniqueId()) || !party.equals(plugin.db().party(o))) continue;
+                Integer t = teams.get(o);
+                if (t != null && teamMembers(t).size() < 2) teams.put(p.getUniqueId(), t);
+            }
+        checkStart();
+        return true;
+    }
+
+    public void spectate(Player p) {
+        if (contains(p)) return;
+        spectators.add(p.getUniqueId());
+        prepare(p);
+        p.teleport(view.spawn());
+        Hotbar.spectator(p);
+        if (game != null) game.showBar(p);
+        Msg.send(p, "<mut>Du schaust bei <txt>Brett " + id + " <mut>zu.");
+    }
+
+    private void prepare(Player p) {
+        p.setGameMode(GameMode.ADVENTURE);
+        var hp = p.getAttribute(Attribute.MAX_HEALTH);
+        p.setHealth(hp == null ? 20 : hp.getValue());
+        p.setFoodLevel(20);
+        p.setSaturation(20);
+        p.setExp(0);
+        p.setLevel(0);
+        p.setFireTicks(0);
+        p.getActivePotionEffects().forEach(e -> p.removePotionEffect(e.getType()));
+        p.getInventory().clear();
+        p.setAllowFlight(true);
+        p.setFlying(false);
+    }
+
+    /** Spieler verlässt freiwillig (Item/Befehl) oder Server */
+    public void leave(Player p, boolean quit) {
+        UUID u = p.getUniqueId();
+        boolean was = players.remove(u) | spectators.remove(u);
+        if (!was) return;
+        votes.remove(u);
+        tokens.remove(u);
+        teams.remove(u);
+        if (game != null) {
+            GamePlayer gp = game.player(u);
+            if (quit && gp != null && !gp.account.bankrupt && state == State.INGAME) {
+                // Verbindung weg: Platz bleibt kurz frei (Wiederverbinden möglich)
+                players.add(u);
+                game.onDisconnect(u);
+                return;
+            }
+            game.quit(u);
+            game.hideBar(p);
+        }
+        Sidebar.remove(p);
+        if (!quit) {
+            p.getInventory().clear();
+            p.setAllowFlight(false);
+        }
+        if (state.joinable()) broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>hat verlassen <dim>(" + players.size() + "/" + maxPlayers() + ")");
+        if (state == State.COUNTDOWN && players.size() < minPlayers()) {
+            countdown = -1;
+            state = State.WAITING;
+            broadcast("<bad>Zu wenige Spieler – Countdown abgebrochen.");
+        }
+        if (state == State.INGAME && players.isEmpty()) reset();
+    }
+
+    /** Spieler kommt zurück auf den Server, während seine Partie läuft */
+    public boolean rejoin(Player p) {
+        if (game == null || state != State.INGAME) return false;
+        GamePlayer gp = game.player(p.getUniqueId());
+        if (gp == null || gp.account.bankrupt || !players.contains(p.getUniqueId())) return false;
+        prepare(p);
+        game.onReconnect(p);
+        return true;
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Auswahl im Wartebereich
+    // ══════════════════════════════════════════════════════════════
+
+    public Mode vote(Player p) {
+        return votes.get(p.getUniqueId());
+    }
+
+    public void vote(Player p, Mode m) {
+        if (!state.joinable()) return;
+        votes.put(p.getUniqueId(), m);
+        broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>stimmt für " + m.display() + " <dim>(" + votes(m) + ")");
+    }
+
+    public int votes(Mode m) {
+        int n = 0;
+        for (Mode v : votes.values()) if (v == m) n++;
+        return n;
+    }
+
+    public Token token(Player p) {
+        return tokens.getOrDefault(p.getUniqueId(), Token.KOPF);
+    }
+
+    public boolean tokenTaken(Token t, Player except) {
+        for (Map.Entry<UUID, Token> e : tokens.entrySet()) if (e.getValue() == t && !e.getKey().equals(except.getUniqueId())) return true;
+        return false;
+    }
+
+    public boolean token(Player p, Token t) {
+        if (!state.joinable() || (t.unique() && tokenTaken(t, p))) return false;
+        tokens.put(p.getUniqueId(), t);
+        return true;
+    }
+
+    public Integer team(Player p) {
+        return teams.get(p.getUniqueId());
+    }
+
+    public boolean team(Player p, int t) {
+        if (!state.joinable()) return false;
+        if (t < 0) {
+            teams.remove(p.getUniqueId());
+            return true;
+        }
+        int size = Math.max(2, plugin.getConfig().getInt("modes.TEAMS.team-size", 2));
+        if (teamMembers(t).size() >= size && !Integer.valueOf(t).equals(teams.get(p.getUniqueId()))) return false;
+        teams.put(p.getUniqueId(), t);
+        return true;
+    }
+
+    public List<String> teamMembers(int t) {
+        List<String> l = new ArrayList<>();
+        for (Map.Entry<UUID, Integer> e : teams.entrySet())
+            if (e.getValue() == t) {
+                Player p = Bukkit.getPlayer(e.getKey());
+                if (p != null) l.add(p.getName());
+            }
+        return l;
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Countdown & Start
+    // ══════════════════════════════════════════════════════════════
+
+    private void checkStart() {
+        if (state == State.WAITING && players.size() >= minPlayers()) {
+            state = State.COUNTDOWN;
+            countdown = plugin.getConfig().getInt("countdown.seconds", 60);
+        }
+        if (state == State.COUNTDOWN && players.size() >= maxPlayers())
+            countdown = Math.min(countdown, plugin.getConfig().getInt("countdown.full", 10));
+    }
+
+    /** VIP/Admin: Countdown verkürzen */
+    public boolean quickStart() {
+        if (!state.joinable() || players.size() < minPlayers()) return false;
+        state = State.COUNTDOWN;
+        countdown = Math.min(countdown < 0 ? 10 : countdown, 10);
+        return true;
+    }
+
+    /** jede Sekunde */
+    public void tick() {
+        if (state == State.WAITING) {
+            for (Player p : online()) {
+                Msg.bar(p, "<mut>Warte auf Spieler <txt>" + players.size() + "<dim>/" + maxPlayers() + " <dim>| <mut>mindestens <txt>" + minPlayers());
+                waitingSidebar(p);
+            }
+            return;
+        }
+        if (state != State.COUNTDOWN) return;
+        if (players.size() < minPlayers()) {
+            state = State.WAITING;
+            countdown = -1;
+            return;
+        }
+        for (Player p : online()) {
+            Msg.bar(p, "<acc>Start in <txt>" + countdown + "s <dim>| <mut>Modus: " + leadingMode().display());
+            p.setLevel(countdown);
+            waitingSidebar(p);
+            if (countdown <= 5 || countdown == 10 || countdown == 30) {
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, countdown <= 5 ? 1.6f : 1f);
+                if (countdown <= 5) Msg.title(p, "<acc><bold>" + countdown, "<mut>" + leadingMode().display(), 22);
+            }
+        }
+        if (countdown-- <= 0) startGame();
+    }
+
+    private void waitingSidebar(Player p) {
+        List<String> l = new ArrayList<>();
+        l.add("<dim>" + "─".repeat(18));
+        l.add("<mut>Brett <txt>" + id);
+        l.add("<mut>Spieler <txt>" + players.size() + "<dim>/" + maxPlayers());
+        l.add(" ");
+        Mode fixed = fixedMode();
+        if (fixed != null) l.add("<mut>Modus " + fixed.display());
+        else for (Mode m : Mode.values()) l.add(m.color + "● <txt>" + m.label + " <dim>" + votes(m));
+        l.add("  ");
+        l.add("<mut>Figur <txt>" + token(p).label);
+        l.add(state == State.COUNTDOWN ? "<acc>Start in " + countdown + "s" : "<mut>Warte auf Spieler …");
+        Sidebar.show(p, l);
+    }
+
+    private Mode leadingMode() {
+        Mode fixed = fixedMode();
+        if (fixed != null) return fixed;
+        Mode best = null;
+        int max = 0;
+        List<Mode> tied = new ArrayList<>();
+        for (Mode m : Mode.values()) {
+            int v = votes(m);
+            if (v > max) {
+                max = v;
+                tied.clear();
+                tied.add(m);
+            } else if (v == max && v > 0) tied.add(m);
+        }
+        if (!tied.isEmpty()) best = tied.get(0);
+        return best == null ? Mode.KLASSISCH : best;
+    }
+
+    private Mode chooseMode() {
+        Mode fixed = fixedMode();
+        if (fixed != null) return fixed;
+        int max = 0;
+        List<Mode> tied = new ArrayList<>();
+        for (Mode m : Mode.values()) {
+            int v = votes(m);
+            if (v > max) {
+                max = v;
+                tied.clear();
+                tied.add(m);
+            } else if (v == max && v > 0) tied.add(m);
+        }
+        if (tied.isEmpty()) return Mode.KLASSISCH;
+        return tied.get(ThreadLocalRandom.current().nextInt(tied.size()));
+    }
+
+    public void startGame() {
+        List<Player> ps = online();
+        if (ps.size() < minPlayers()) {
+            state = State.WAITING;
+            countdown = -1;
+            return;
+        }
+        Mode mode = chooseMode();
+        if (mode == Mode.TEAMS && ps.size() < 4) {
+            broadcast("<mut>Für Teams braucht es mindestens 4 Spieler – es wird " + Mode.KLASSISCH.display() + " <mut>gespielt.");
+            mode = Mode.KLASSISCH;
+        }
+        lastMode = mode;
+        state = State.INGAME;
+        countdown = -1;
+        // Figuren: doppelte (z. B. durch Wechsel) auflösen
+        Set<Token> used = new java.util.HashSet<>();
+        List<GamePlayer> gps = new ArrayList<>();
+        int slot = 0;
+        for (Player p : ps) {
+            Token t = token(p);
+            if (t.unique() && !used.add(t)) t = Token.KOPF;
+            gps.add(new GamePlayer(p.getUniqueId(), p.getName(), t, slot++));
+            p.setLevel(0);
+        }
+        game = new Game(plugin, this, mode, gps, new HashMap<>(teams));
+        for (Player p : ps) Msg.title(p, "<acc><bold>Monopoly", mode.display(), 50);
+        game.start();
+        game.refreshHotbars();
+    }
+
+    /** Vom Spiel nach dem Ende aufgerufen */
+    void finished(Game g, Account winner, Map<Account, Long> worth) {
+        state = State.ENDING;
+        plugin.rewards().gameOver(this, g, winner, worth);
+        for (Player p : online()) de.crafterteam.monopoly.gui.Hotbar.spectator(p);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            boolean lobby = plugin.bungee().lobbyConfigured();
+            for (Player p : new ArrayList<>(online())) {
+                leave(p, false);
+                if (!lobby || !plugin.bungee().toLobby(p)) plugin.arenas().afterRound(p);
+            }
+            for (Player p : new ArrayList<>(spectators())) {
+                leave(p, false);
+                if (!lobby || !plugin.bungee().toLobby(p)) plugin.arenas().afterRound(p);
+            }
+            reset();
+        }, 20L * 12);
+    }
+
+    public void reset() {
+        if (game != null) game.shutdown();
+        game = null;
+        players.clear();
+        spectators.clear();
+        votes.clear();
+        tokens.clear();
+        teams.clear();
+        countdown = -1;
+        view.resetGame();
+        view.status("<ok>Wartet auf Spieler\n<mut>Brett " + id);
+        view.diceText("<mut>Würfel");
+        state = State.WAITING;
+    }
+
+    /** Admin: Partie abbrechen */
+    public void stop() {
+        if (game == null) return;
+        broadcast("<bad>Die Partie wurde von einem Admin beendet.");
+        game.shutdown();
+        for (Player p : new ArrayList<>(online())) {
+            leave(p, false);
+            plugin.arenas().afterRound(p);
+        }
+        reset();
+    }
+
+    public void broadcast(String mm) {
+        for (Player p : online()) if (mm.isEmpty()) p.sendMessage(Msg.mm(" ")); else Msg.send(p, mm);
+        for (Player p : spectators()) if (!mm.isEmpty()) Msg.send(p, mm);
+    }
+
+    public Mode lastMode() {
+        return lastMode;
+    }
+}

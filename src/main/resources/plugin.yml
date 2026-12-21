@@ -1,0 +1,20 @@
+name: Monopoly
+version: '${project.version}'
+main: de.crafterteam.monopoly.Monopoly
+api-version: '26.3'
+author: Constantin
+description: Monopoly für das CrafterTeam-Netzwerk – begehbares Brett, vier Spielmodi, Minigames.
+softdepend: [LobbySystem]
+libraries:
+  - com.mysql:mysql-connector-j:9.1.0
+commands:
+  monopoly:
+    description: Monopoly
+    aliases: [mono, mp]
+permissions:
+  monopoly.admin:
+    description: Runden erzwingen, Bretter neu bauen, Config neu laden
+    default: op
+  monopoly.vipstart:
+    description: VIP-Start – Countdown im Wartebereich auf 10 Sekunden
+    default: op
