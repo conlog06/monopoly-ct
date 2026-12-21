@@ -24,6 +24,15 @@ public final class Rewards {
         var cfg = plugin.getConfig();
         long winCoins = cfg.getLong("rewards.win-coins", 100), playCoins = cfg.getLong("rewards.play-coins", 20),
                 mgCoins = cfg.getLong("rewards.minigame-coins", 10), winXp = cfg.getLong("rewards.win-xp", 150), playXp = cfg.getLong("rewards.play-xp", 40);
+        boolean bots = false;
+        for (GamePlayer gp : game.players()) if (gp.bot) bots = true;
+        if (bots && !cfg.getBoolean("bots.rewards", false)) {
+            for (GamePlayer gp : game.players()) {
+                Player p = gp.player();
+                if (p != null) Msg.send(p, "<mut>Runde mit Bots – keine Coins, XP oder Statistiken.");
+            }
+            return;
+        }
         for (GamePlayer gp : game.players()) {
             if (gp.bot) continue;
             boolean won = winner != null && gp.account == winner;
