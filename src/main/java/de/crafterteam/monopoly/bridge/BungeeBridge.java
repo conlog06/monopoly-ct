@@ -122,6 +122,8 @@ public final class BungeeBridge implements PluginMessageListener {
                     String tag = in.readUTF();
                     if (tag.isEmpty()) clanTags.remove(uuid);
                     else clanTags.put(uuid, tag);
+                    Player p = plugin.getServer().getPlayer(uuid);
+                    if (p != null) plugin.ranks().applyTab(p);
                 }
                 default -> {
                 }

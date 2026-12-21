@@ -71,6 +71,23 @@ rewards:
   win-xp: 150
   play-xp: 40
 
+# ── Ränge, Tab-Liste & Chat ────────────────────────────────
+ranks:
+  # auto = LuckPerms (Prefix, Gewichtung, Meta „name-color“), Fallback ranks.json des LobbySystems
+  # lobbysystem = immer plugins/LobbySystem/ranks.json bzw. dessen Standard-Ränge (Rechte lobbysystem.rank.*)
+  source: auto
+  clantag-format: ' <dark_gray>[<yellow>{tag}<dark_gray>]'
+
+# Tab-Liste: Spielerfarbe, Rang-Prefix, Name in Rangfarbe, Clantag, Geld; in der Partie nach Vermögen sortiert
+# Platzhalter: {online} {max} {server} {rank} {ping} {arena} {state} {players} {max_arena} {mode} {round} {turn} {money} {worth}
+tablist:
+  enabled: true
+  header: '\n<logo>\n<dark_gray>CrafterTeam-Netzwerk\n'
+  footer-lobby: '\n<gray>Online <white>{online}<dark_gray> · <gray>Rang {rank}\n<dark_gray>/mono join · /mono stats\n'
+  footer-waiting: '\n<gray>Brett <white>#{arena}<dark_gray> · <gray>Spieler <white>{players}/{max_arena}<dark_gray> · <gray>Modus {mode}\n<gray>Rang {rank}<dark_gray> · <gray>Ping <white>{ping} ms\n'
+  footer-ingame: '\n<gray>Brett <white>#{arena}<dark_gray> · {mode}<dark_gray> · <gray>Runde <white>{round}\n<gray>Am Zug: {turn}<dark_gray> · <gray>Dein Geld <gold>{money}\n'
+  footer-spectator: '\n<gray>Brett <white>#{arena}<dark_gray> · {mode}<dark_gray> · <gray>Runde <white>{round}\n<gray>Am Zug: {turn}<dark_gray> · <dark_gray>Du schaust zu\n'
+
 lobbysystem:
   # LobbySystem (Modus game) auf diesem Server: Status, Stats, Lobby-XP und Coins über die GameAPI/CoinAPI
   enabled: true

@@ -28,6 +28,7 @@ Gleiche Mechanik wie HideAndSeek:
 | Coins | CoinAPI des LobbySystems → `ls_players.coins` → lokal |
 | Lobby-Stats & XP | GameAPI `addStats`/`addXp` (game `monopoly`) |
 | Eigene Stats | MySQL `mono_stats`, sonst `stats.yml` |
+| Ränge | LuckPerms → `LobbySystem/ranks.json` → Standard-Ränge; Tab-Liste, Nametags und Chat mit Prefix + BungeeSystem-Clantag |
 | Zur Lobby | BungeeCord `Connect` auf `network.lobby-server` |
 
 ## Befehle

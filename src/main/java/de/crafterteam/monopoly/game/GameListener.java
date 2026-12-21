@@ -7,6 +7,7 @@ import de.crafterteam.monopoly.util.Gui;
 import de.crafterteam.monopoly.util.Items;
 import de.crafterteam.monopoly.util.Msg;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -62,7 +63,9 @@ public final class GameListener implements Listener {
         e.joinMessage(null);
         plugin.db().onJoin(p);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (p.isOnline()) plugin.arenas().onJoin(p);
+            if (!p.isOnline()) return;
+            plugin.arenas().onJoin(p);
+            plugin.tab().update(p);
         }, 2L);
     }
 
@@ -258,5 +261,21 @@ public final class GameListener implements Listener {
             Minigame cur = g.minigame();
             if (cur != null) cur.onChat(p, text);
         });
+    }
+
+    /** Chat nur im eigenen Brett, mit Rang, Clantag und Spielerfarbe */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onChatFormat(AsyncChatEvent e) {
+        Player source = e.getPlayer();
+        Arena arena = plugin.arenas().arenaOf(source.getUniqueId());
+        if (arena == null) for (Arena a : plugin.arenas().all()) if (a.contains(source)) arena = a;
+        Arena own = arena;
+        e.viewers().removeIf(v -> v instanceof Player viewer && plugin.arenas().arena(viewer) != own);
+        Component prefix = plugin.ranks().prefix(source), name = plugin.ranks().name(source), suffix = plugin.ranks().suffix(source);
+        Game g = own == null ? null : own.game();
+        GamePlayer gp = g == null ? null : g.player(source.getUniqueId());
+        String marker = g == null ? "" : gp == null ? "<dim>👁 " : gp.account.bankrupt ? "<bad>✖ " : gp.account.color.tag() + "● ";
+        e.renderer((src, display, message, viewer) -> Msg.mm(marker).append(prefix).append(name).append(suffix)
+                .append(Msg.mm("<dim> » <txt>")).append(message));
     }
 }

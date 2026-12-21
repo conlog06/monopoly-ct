@@ -7,6 +7,8 @@ import de.crafterteam.monopoly.bridge.NetworkDb;
 import de.crafterteam.monopoly.command.MonopolyCommand;
 import de.crafterteam.monopoly.game.ArenaManager;
 import de.crafterteam.monopoly.game.GameListener;
+import de.crafterteam.monopoly.rank.Ranks;
+import de.crafterteam.monopoly.rank.TabList;
 import de.crafterteam.monopoly.stats.Rewards;
 import de.crafterteam.monopoly.stats.Stats;
 import de.crafterteam.monopoly.util.Items;
@@ -24,6 +26,8 @@ public final class Monopoly extends JavaPlugin {
     private Stats stats;
     private Rewards rewards;
     private ArenaManager arenas;
+    private Ranks ranks;
+    private TabList tab;
 
     @Override
     public void onEnable() {
@@ -37,13 +41,18 @@ public final class Monopoly extends JavaPlugin {
         stats = new Stats(this);
         rewards = new Rewards(this);
         arenas = new ArenaManager(this);
+        ranks = new Ranks(this);
+        tab = new TabList(this);
 
         db.start();
         bungee.start();
         stats.start();
         arenas.start();
+        ranks.start();
+        tab.start();
 
         getServer().getPluginManager().registerEvents(new GameListener(this), this);
+        getServer().getPluginManager().registerEvents(tab, this);
         MonopolyCommand cmd = new MonopolyCommand(this);
         PluginCommand pc = getCommand("monopoly");
         if (pc != null) {
@@ -91,6 +100,14 @@ public final class Monopoly extends JavaPlugin {
 
     public Rewards rewards() {
         return rewards;
+    }
+
+    public Ranks ranks() {
+        return ranks;
+    }
+
+    public TabList tab() {
+        return tab;
     }
 
     public ArenaManager arenas() {
