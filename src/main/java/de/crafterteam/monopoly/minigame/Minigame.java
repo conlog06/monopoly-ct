@@ -52,6 +52,7 @@ public abstract class Minigame {
         }
         later(() -> {
             running = true;
+            game.refreshHotbars();
             start();
         }, 120L);
     }

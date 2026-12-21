@@ -67,7 +67,11 @@ public final class ArenaManager {
         world.setStorm(false);
         int count = Math.max(1, Math.min(20, plugin.getConfig().getInt("arenas", 2)));
         for (int i = 1; i <= count; i++) {
-            BoardView view = new BoardView(plugin, world, (i - 1) * SPACING, Y, 0);
+            int ox = (i - 1) * SPACING;
+            // Chunks des Bretts dauerhaft laden – sonst verschwinden Schilder, Figuren und Häuser
+            for (int cx = (ox - 8) >> 4; cx <= (ox + 46) >> 4; cx++)
+                for (int cz = -8 >> 4; cz <= 46 >> 4; cz++) world.addPluginChunkTicket(cx, cz, plugin);
+            BoardView view = new BoardView(plugin, world, ox, Y, 0);
             view.build();
             view.spawnStatic();
             Arena a = new Arena(plugin, i, view);

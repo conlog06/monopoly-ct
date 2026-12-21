@@ -318,6 +318,8 @@ public final class Game {
     private void nextTurn() {
         if (phase == Phase.OVER) return;
         closeDecision();
+        // neutrale Phase, bis der nächste Zug beginnt (Chaos-Ereignis/Minigame dazwischen)
+        phase = Phase.MOVING;
         int alive = 0;
         for (Account a : accounts) if (!a.bankrupt) alive++;
         if (alive <= 1) {
@@ -769,13 +771,14 @@ public final class Game {
             return;
         }
         phase = Phase.AUCTION;
-        refreshHotbars();
         auction = new Auction(this, f, bidders, () -> {
             auction = null;
             phase = Phase.MOVING;
+            refreshHotbars();
             then.run();
         });
         auction.start();
+        refreshHotbars();
     }
 
     /** Vom Auktions-Ende aufgerufen */
@@ -1197,9 +1200,11 @@ public final class Game {
         Msg.title(tp, "<acc><bold>Handelsangebot", "<txt>von " + t.from.display(), 40);
         tp.playSound(tp.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 1f, 1f);
         Menus.review(tp, this, t);
+        refreshHotbars();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (offer == t) {
                 offer = null;
+                refreshHotbars();
                 Msg.send(p, "<mut>Dein Angebot ist abgelaufen.");
                 if (tp.getOpenInventory().getTopInventory().getHolder() instanceof de.crafterteam.monopoly.util.Gui g && "review".equals(g.kind()))
                     tp.closeInventory();
@@ -1213,6 +1218,7 @@ public final class Game {
         if (t == null || gp == null || gp.account != t.to) return;
         offer = null;
         p.closeInventory();
+        refreshHotbars();
         if (!accept) {
             broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt dein Angebot ab.");
             Msg.send(p, "<mut>Angebot abgelehnt.");
