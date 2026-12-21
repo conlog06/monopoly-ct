@@ -121,6 +121,32 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                 Msg.send(s, "<ok>Brett " + a.id() + ": " + (m == null ? "<txt>Abstimmung" : m.display()));
                 for (Player op : a.online()) if (a.game() == null) de.crafterteam.monopoly.gui.Hotbar.waiting(op, a);
             }
+            case "bots" -> {
+                if (!admin) return noPerm(s);
+                if (args.length < 3) return usage(s, "bots <Brett> <an [Teilnehmer]|aus|auto>");
+                Arena a = arena(s, args[1]);
+                if (a == null) return true;
+                switch (args[2].toLowerCase(Locale.ROOT)) {
+                    case "an", "on" -> {
+                        int n = plugin.getConfig().getInt("bots.fill-to", 4);
+                        if (args.length > 3) try {
+                            n = Integer.parseInt(args[3]);
+                        } catch (NumberFormatException ignored) {
+                        }
+                        n = Math.max(2, Math.min(a.maxPlayers(), n));
+                        a.adminBots(n);
+                        Msg.send(s, "<ok>Brett " + a.id() + ": Bots an – wird auf " + n + " Teilnehmer aufgefüllt (ab 1 Spieler).");
+                    }
+                    case "aus", "off" -> {
+                        a.adminBots(0);
+                        Msg.send(s, "<ok>Brett " + a.id() + ": Bots aus (auch kein Solo/Abstimmung).");
+                    }
+                    default -> {
+                        a.adminBots(null);
+                        Msg.send(s, "<ok>Brett " + a.id() + ": Bots automatisch (Solo oder Abstimmung).");
+                    }
+                }
+            }
             case "rebuild" -> {
                 if (!admin) return noPerm(s);
                 plugin.arenas().rebuild();
@@ -157,6 +183,7 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                 if (admin) {
                     help(s, "stop <Brett>", "Partie abbrechen");
                     help(s, "mode <Brett> <Modus|VOTE>", "Festen Modus setzen");
+                    help(s, "bots <Brett> <an [n]|aus|auto>", "Bots für ein Brett steuern");
                     help(s, "rebuild", "Bretter neu bauen");
                     help(s, "reload", "Config neu laden");
                     help(s, "tp [Brett]", "Zum Brett teleportieren");
@@ -198,13 +225,15 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top"));
             if (s.hasPermission("monopoly.vipstart")) subs.add("start");
-            if (s.hasPermission("monopoly.admin")) subs.addAll(List.of("stop", "mode", "rebuild", "reload", "tp", "info"));
+            if (s.hasPermission("monopoly.admin")) subs.addAll(List.of("stop", "mode", "bots", "rebuild", "reload", "tp", "info"));
             for (String x : subs) if (x.startsWith(args[0].toLowerCase(Locale.ROOT))) out.add(x);
         } else if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (sub.equals("top")) for (Stats.Stat st : Stats.Stat.values()) out.add(st.column);
-            else if (List.of("join", "spectate", "start", "stop", "mode", "tp").contains(sub))
+            else if (List.of("join", "spectate", "start", "stop", "mode", "bots", "tp").contains(sub))
                 for (Arena a : plugin.arenas().all()) out.add(String.valueOf(a.id()));
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("bots")) {
+            out.addAll(List.of("an", "aus", "auto"));
         } else if (args.length == 3 && args[0].equalsIgnoreCase("mode")) {
             for (Mode m : Mode.values()) out.add(m.name());
             out.add("VOTE");

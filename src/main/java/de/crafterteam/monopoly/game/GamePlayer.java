@@ -25,18 +25,27 @@ public final class GamePlayer {
     public int bought, housesBuilt, minigamesWon;
     public long rentPaid, rentEarned;
 
+    /** Computergegner (kein echter Spieler) */
+    public final boolean bot;
+
     public GamePlayer(UUID id, String name, Token token, int slot) {
+        this(id, name, token, slot, false);
+    }
+
+    public GamePlayer(UUID id, String name, Token token, int slot, boolean bot) {
         this.id = id;
         this.name = name;
         this.token = token;
         this.slot = slot;
+        this.bot = bot;
     }
 
     public Player player() {
-        return Bukkit.getPlayer(id);
+        return bot ? null : Bukkit.getPlayer(id);
     }
 
     public boolean online() {
+        if (bot) return true;
         Player p = player();
         return p != null && p.isOnline() && offlineSince == 0;
     }

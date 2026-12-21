@@ -110,6 +110,8 @@ public final class GameListener implements Listener {
             }
             case "token" -> Menus.token(p, a);
             case "team" -> Menus.team(p, a);
+            case "solo" -> a.solo(p);
+            case "botvote" -> a.toggleBotVote(p);
             case "rules" -> Menus.rules(p);
             case "leave" -> leave(p, a, g);
             case "roll" -> {

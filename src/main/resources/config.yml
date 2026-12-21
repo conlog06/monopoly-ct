@@ -27,6 +27,16 @@ border:
   margin: 6
   height: 40
 
+# Computergegner – nur wenn: jemand allein spielt (Item „Solo gegen Bots“), die Mehrheit im Wartebereich dafür stimmt,
+# oder ein Admin sie per /mono bots <Brett> an einschaltet. Bots bekommen keine Coins/Stats und spielen keine Minigames.
+bots:
+  enabled: true
+  # Solo: so viele Bots
+  solo-count: 3
+  # Abstimmung/Admin: auf so viele Teilnehmer auffüllen
+  fill-to: 4
+  names: [Anton, Berta, Carl, Dora, Emil, Frieda]
+
 countdown:
   seconds: 60
   # wenn die Arena voll ist

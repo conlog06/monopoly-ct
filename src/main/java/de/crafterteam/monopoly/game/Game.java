@@ -307,7 +307,7 @@ public final class Game {
     }
 
     public ItemStack tokenItem(GamePlayer gp) {
-        if (gp.token == Token.KOPF) return Items.head(Bukkit.getOfflinePlayer(gp.id), null, gp.name, List.of());
+        if (gp.token == Token.KOPF && !gp.bot) return Items.head(Bukkit.getOfflinePlayer(gp.id), null, gp.name, List.of());
         return new ItemStack(gp.token.item);
     }
 
@@ -401,8 +401,11 @@ public final class Game {
         if (!gp.online()) timer = Math.min(timer, 3);
     }
 
+    private int botWait = 2;
+
     private void setPhase(Phase ph) {
         phase = ph;
+        botWait = 2;
         if (ph == Phase.ROLL || ph == Phase.END || ph == Phase.DEBT || ph == Phase.DECIDE) timer = turnSeconds;
         if (ph == Phase.DEBT) timer = Math.max(timer, 45);
         GamePlayer c = current();
@@ -504,6 +507,11 @@ public final class Game {
             }
         }
         rolledDouble = dbl;
+        if (speed == 6 && gp.bot) {
+            setPhase(Phase.DECIDE);
+            chooseBus(gp, a + b);
+            return;
+        }
         if (speed == 6) {
             // Bus: Augenzahl wählen
             setPhase(Phase.DECIDE);
@@ -733,6 +741,29 @@ public final class Game {
             return;
         }
         p.closeInventory();
+        doBuy(gp, f);
+    }
+
+    /** Offenes Kaufangebot (für Bots) */
+    Field pendingBuy() {
+        return phase == Phase.DECIDE ? pendingBuy : null;
+    }
+
+    void botBuy(GamePlayer gp) {
+        Field f = pendingBuy;
+        if (gp != current() || phase != Phase.DECIDE || f == null || gp.account.money < f.price()) return;
+        doBuy(gp, f);
+    }
+
+    void botDecline(GamePlayer gp) {
+        Field f = pendingBuy;
+        if (gp != current() || phase != Phase.DECIDE || f == null) return;
+        Runnable then = afterBuy;
+        startAuction(f, then);
+    }
+
+    private void doBuy(GamePlayer gp, Field f) {
+        Player p = gp.player();
         Runnable then = afterBuy;
         pendingBuy = null;
         afterBuy = null;
@@ -741,7 +772,7 @@ public final class Game {
         gp.bought++;
         setOwner(f.index(), gp.account);
         broadcast(gp.display() + " <mut>kauft " + f.display() + " <mut>für <txt>" + Msg.money(f.price()) + "<mut>.");
-        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.6f);
+        if (p != null) p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.6f);
         if (ownsGroup(gp.account, f.group()) && f.group().buildable())
             broadcast(gp.account.display() + " <acc>besitzt jetzt alle " + f.group().tag() + f.group().label + "<acc>-Straßen!");
         then.run();
@@ -1054,6 +1085,18 @@ public final class Game {
             Msg.send(p, "<bad>" + why);
             return;
         }
+        doBuild(gp, f);
+    }
+
+    /** Bot baut (Prüfung inklusive) – true = gebaut */
+    boolean botBuild(GamePlayer gp, Field f) {
+        if (gp != current() || !(phase == Phase.ROLL || phase == Phase.END) || canBuild(gp.account, f) != null) return false;
+        doBuild(gp, f);
+        return true;
+    }
+
+    private void doBuild(GamePlayer gp, Field f) {
+        Player p = gp.player();
         int i = f.index();
         gp.account.money -= houseCost(f);
         houses[i]++;
@@ -1063,7 +1106,7 @@ public final class Game {
         } else housesLeft--;
         gp.housesBuilt++;
         view.houses(i, houses[i]);
-        p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.4f);
+        if (p != null) p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.4f);
         broadcast(gp.display() + " <mut>baut " + (houses[i] == 5 ? "ein <bad>Hotel" : "ein <ok>Haus") + " <mut>auf " + f.display() + "<mut>.");
         refreshLabels();
     }
@@ -1139,6 +1182,36 @@ public final class Game {
     //  Gefängnis
     // ══════════════════════════════════════════════════════════════
 
+    /** Bot im Gefängnis: Karte nutzen oder zahlen */
+    void botJail(GamePlayer gp, boolean pay) {
+        if (gp != current() || !gp.jailed || phase != Phase.ROLL || rolledThisTurn) return;
+        long fine = plugin.getConfig().getLong("money.jail-fine", 50);
+        closeDecision();
+        if (gp.account.jailCards > 0) {
+            gp.account.jailCards--;
+            release(gp, "nutzt eine Gefängnis-frei-Karte");
+        } else if (pay && gp.account.money >= fine) {
+            transfer(gp.account, null, fine, true);
+            release(gp, "zahlt " + Msg.money(fine) + " und ist frei");
+        }
+    }
+
+    boolean rolledThisTurn() {
+        return rolledThisTurn;
+    }
+
+    void botRoll(GamePlayer gp) {
+        roll(gp);
+    }
+
+    void botEnd(GamePlayer gp) {
+        if (gp == current() && phase == Phase.END) nextTurn();
+    }
+
+    void botDebt() {
+        if (phase == Phase.DEBT) autoDebt();
+    }
+
     public void payJail(Player p) {
         GamePlayer gp = byId.get(p.getUniqueId());
         if (gp == null || gp != current() || !gp.jailed || phase != Phase.ROLL || rolledThisTurn) return;
@@ -1189,7 +1262,21 @@ public final class Game {
             return;
         }
         Player target = null;
-        for (GamePlayer gp : t.to.members) if (gp.online()) target = gp.player();
+        for (GamePlayer gp : t.to.members) if (gp.online() && !gp.bot) target = gp.player();
+        if (target == null && t.to.botOnly()) {
+            offer = t;
+            Msg.send(p, "<ok>Angebot an " + t.to.display() + " <ok>gesendet – der Bot überlegt …");
+            refreshHotbars();
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (offer != t) return;
+                offer = null;
+                boolean yes = BotBrain.acceptTrade(this, t);
+                if (yes && t.validate(this) == null) execute(t);
+                else broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt dein Angebot ab.");
+                refreshHotbars();
+            }, 50L);
+            return;
+        }
         if (target == null) {
             Msg.send(p, "<bad>Niemand aus " + t.to.display() + " <bad>ist online.");
             return;
@@ -1230,6 +1317,10 @@ public final class Game {
             broadcastTo(t.from, "<bad>Handel nicht mehr möglich: " + why);
             return;
         }
+        execute(t);
+    }
+
+    private void execute(Trade t) {
         t.from.money += t.takeMoney - t.giveMoney;
         t.to.money += t.giveMoney - t.takeMoney;
         for (int i : t.give) setOwner(i, t.to);
@@ -1294,6 +1385,12 @@ public final class Game {
         if (phase == Phase.OVER) return;
         List<Account> alive = new ArrayList<>();
         for (Account a : accounts) if (!a.bankrupt) alive.add(a);
+        boolean human = false;
+        for (Account a : alive) if (!a.botOnly()) human = true;
+        if (!human && alive.size() > 1) {
+            finishByWorth("Nur noch Bots im Spiel");
+            return;
+        }
         if (alive.size() == 1) finish(alive.get(0), "Alle anderen sind pleite");
         else if (alive.isEmpty()) finish(null, "Alle sind pleite");
     }
@@ -1499,7 +1596,7 @@ public final class Game {
 
     private void startMinigame(Runnable then) {
         List<GamePlayer> ps = new ArrayList<>();
-        for (GamePlayer gp : order) if (!gp.account.bankrupt && gp.online()) ps.add(gp);
+        for (GamePlayer gp : order) if (!gp.account.bankrupt && gp.online() && !gp.bot) ps.add(gp);
         if (ps.size() < 2) {
             then.run();
             return;
@@ -1611,6 +1708,12 @@ public final class Game {
                 if (phase == Phase.OVER) return;
             }
         GamePlayer c = current();
+        if (auction != null) BotBrain.auction(this, auction);
+        if (c != null && c.bot && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DECIDE || phase == Phase.DEBT) && --botWait <= 0) {
+            botWait = 2;
+            BotBrain.turn(this, c);
+            if (phase == Phase.OVER) return;
+        }
         if (c != null && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DECIDE || phase == Phase.DEBT)) {
             if (!c.online()) timer = Math.min(timer, 2);
             timer--;

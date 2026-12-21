@@ -24,6 +24,17 @@ public final class Hotbar {
         inv.setItem(1, Items.make(Material.ARMOR_STAND, "token", "<pri><bold>Spielfigur wählen", "<mut>Deine Figur auf dem Brett"));
         if (fixed == null || fixed == Mode.TEAMS)
             inv.setItem(2, Items.make(Material.WHITE_BANNER, "team", "<info><bold>Team wählen", "<mut>Nur im Modus Teams"));
+        if (a.botsAllowed() && a.adminBots() == null) {
+            if (a.playerCount() <= 1)
+                inv.setItem(3, Items.make(Material.COMMAND_BLOCK, "solo", "<ok><bold>Solo gegen Bots", "<mut>Sofort gegen Computergegner spielen"));
+            else {
+                boolean mine = a.botVote(p);
+                inv.setItem(3, Items.glow(Items.make(mine ? Material.LIME_DYE : Material.COMMAND_BLOCK, "botvote",
+                        "<acc><bold>Bots auffüllen? <dim>(" + a.botVotes() + "/" + a.playerCount() + ")",
+                        mine ? "<ok>✔ Du bist dafür – Klick zum Zurücknehmen" : "<mut>Klick: für Bots stimmen", "<dim>Mehrheit → freie Plätze werden mit Bots gefüllt"), mine));
+            }
+        } else if (a.adminBots() != null && a.adminBots() > 0)
+            inv.setItem(3, Items.make(Material.COMMAND_BLOCK, null, "<ok>Bots aktiv", "<mut>Ein Admin hat Bots für dieses Brett eingeschaltet"));
         inv.setItem(4, Items.make(Material.BOOK, "rules", "<txt><bold>Spielregeln"));
         inv.setItem(8, Items.make(Material.RED_BED, "leave", "<bad><bold>Zur Lobby"));
         inv.setHeldItemSlot(0);

@@ -50,6 +50,10 @@ public final class Arena {
     private final Map<UUID, Mode> votes = new HashMap<>();
     private final Map<UUID, Token> tokens = new HashMap<>();
     private final Map<UUID, Integer> teams = new HashMap<>();
+    private final Set<UUID> botVotes = new java.util.HashSet<>();
+    /** Admin: null = automatisch (Solo/Abstimmung), 0 = Bots aus, sonst auf so viele Teilnehmer auffüllen */
+    private Integer adminBots;
+    private boolean solo;
     private State state = State.WAITING;
     private int countdown = -1;
     private Game game;
@@ -154,6 +158,7 @@ public final class Arena {
                 if (t != null && teamMembers(t).size() < 2) teams.put(p.getUniqueId(), t);
             }
         checkStart();
+        refreshWaitingHotbars();
         return true;
     }
 
@@ -190,6 +195,8 @@ public final class Arena {
         votes.remove(u);
         tokens.remove(u);
         teams.remove(u);
+        botVotes.remove(u);
+        if (players.size() != 1) solo = false;
         if (game != null) {
             GamePlayer gp = game.player(u);
             if (quit && gp != null && !gp.account.bankrupt && state == State.INGAME) {
@@ -207,11 +214,12 @@ public final class Arena {
             p.setAllowFlight(false);
         }
         if (state.joinable()) broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>hat verlassen <dim>(" + players.size() + "/" + maxPlayers() + ")");
-        if (state == State.COUNTDOWN && players.size() < minPlayers()) {
+        if (state == State.COUNTDOWN && players.size() < startMin()) {
             countdown = -1;
             state = State.WAITING;
             broadcast("<bad>Zu wenige Spieler – Countdown abgebrochen.");
         }
+        refreshWaitingHotbars();
         if (state == State.INGAME && players.isEmpty()) reset();
     }
 
@@ -287,11 +295,104 @@ public final class Arena {
     }
 
     // ══════════════════════════════════════════════════════════════
+    //  Bots
+    // ══════════════════════════════════════════════════════════════
+
+    public boolean botsAllowed() {
+        return plugin.getConfig().getBoolean("bots.enabled", true) && (adminBots == null || adminBots > 0);
+    }
+
+    public Integer adminBots() {
+        return adminBots;
+    }
+
+    /** Admin: null = automatisch, 0 = aus, n = auf n Teilnehmer auffüllen */
+    public void adminBots(Integer n) {
+        adminBots = n;
+        if (n != null && n == 0) {
+            solo = false;
+            botVotes.clear();
+        }
+        refreshWaitingHotbars();
+        checkStart();
+    }
+
+    /** Wie viele Bots kämen beim Start dazu? */
+    public int botCount() {
+        if (!plugin.getConfig().getBoolean("bots.enabled", true)) return 0;
+        int real = players.size(), max = maxPlayers();
+        if (real <= 0) return 0;
+        if (adminBots != null) return adminBots <= 0 ? 0 : Math.max(0, Math.min(max, adminBots) - real);
+        if (solo && real == 1) return Math.max(1, Math.min(max - 1, plugin.getConfig().getInt("bots.solo-count", 3)));
+        if (botVotes.size() * 2 > real) return Math.max(0, Math.min(max, plugin.getConfig().getInt("bots.fill-to", 4)) - real);
+        return 0;
+    }
+
+    /** Mindestzahl echter Spieler für den Start */
+    private int startMin() {
+        return botCount() > 0 ? 1 : minPlayers();
+    }
+
+    public boolean botVote(Player p) {
+        return botVotes.contains(p.getUniqueId());
+    }
+
+    public int botVotes() {
+        return botVotes.size();
+    }
+
+    public void toggleBotVote(Player p) {
+        if (!state.joinable() || !botsAllowed()) return;
+        boolean yes = botVotes.add(p.getUniqueId());
+        if (!yes) botVotes.remove(p.getUniqueId());
+        broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>stimmt " + (yes ? "<ok>für" : "<bad>gegen") + " <mut>Bots <dim>(" + botVotes.size() + "/" + players.size() + ")"
+                + (botCount() > 0 ? " <ok>→ Bots spielen mit" : ""));
+        refreshWaitingHotbars();
+        checkStart();
+    }
+
+    /** Allein im Wartebereich: gegen Bots spielen */
+    public void solo(Player p) {
+        if (!state.joinable() || !botsAllowed() || players.size() != 1 || !players.contains(p.getUniqueId())) return;
+        solo = true;
+        state = State.COUNTDOWN;
+        countdown = Math.min(countdown < 0 ? 10 : countdown, 10);
+        broadcast("<ok>Solo-Runde gegen " + botCount() + " Bots startet gleich!");
+        refreshWaitingHotbars();
+    }
+
+    private void refreshWaitingHotbars() {
+        if (!state.joinable()) return;
+        for (Player o : online()) Hotbar.waiting(o, this);
+    }
+
+    private List<GamePlayer> makeBots(int count, int slot, Set<Token> used) {
+        List<String> names = plugin.getConfig().getStringList("bots.names");
+        if (names.isEmpty()) names = List.of("Anton", "Berta", "Carl", "Dora", "Emil", "Frieda");
+        List<Token> free = new ArrayList<>();
+        for (Token t : Token.values()) if (t.unique() && !used.contains(t)) free.add(t);
+        java.util.Collections.shuffle(free);
+        List<GamePlayer> l = new ArrayList<>();
+        for (int k = 0; k < count; k++) {
+            Token t = k < free.size() ? free.get(k) : Token.KOPF;
+            used.add(t);
+            String name = "Bot " + names.get(k % names.size());
+            UUID id = UUID.nameUUIDFromBytes(("monopoly-bot-" + this.id + "-" + k).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            l.add(new GamePlayer(id, name, t, slot + k, true));
+        }
+        return l;
+    }
+
+    // ══════════════════════════════════════════════════════════════
     //  Countdown & Start
     // ══════════════════════════════════════════════════════════════
 
     private void checkStart() {
-        if (state == State.WAITING && players.size() >= minPlayers()) {
+        if (state == State.COUNTDOWN && players.size() < startMin()) {
+            state = State.WAITING;
+            countdown = -1;
+        }
+        if (state == State.WAITING && players.size() >= startMin()) {
             state = State.COUNTDOWN;
             countdown = plugin.getConfig().getInt("countdown.seconds", 60);
         }
@@ -301,7 +402,7 @@ public final class Arena {
 
     /** VIP/Admin: Countdown verkürzen */
     public boolean quickStart() {
-        if (!state.joinable() || players.size() < minPlayers()) return false;
+        if (!state.joinable() || players.size() < startMin()) return false;
         state = State.COUNTDOWN;
         countdown = Math.min(countdown < 0 ? 10 : countdown, 10);
         return true;
@@ -317,7 +418,7 @@ public final class Arena {
             return;
         }
         if (state != State.COUNTDOWN) return;
-        if (players.size() < minPlayers()) {
+        if (players.size() < startMin()) {
             state = State.WAITING;
             countdown = -1;
             return;
@@ -345,6 +446,9 @@ public final class Arena {
         else for (Mode m : Mode.values()) l.add(m.color + "● <txt>" + m.label + " <dim>" + votes(m));
         l.add("  ");
         l.add("<mut>Figur <txt>" + token(p).label);
+        int b = botCount();
+        if (b > 0) l.add("<mut>Bots <ok>+" + b);
+        else if (botsAllowed() && adminBots == null && players.size() > 1) l.add("<mut>Bots <dim>" + botVotes.size() + "/" + players.size() + " Stimmen");
         l.add(state == State.COUNTDOWN ? "<acc>Start in " + countdown + "s" : "<mut>Warte auf Spieler …");
         Sidebar.show(p, l);
     }
@@ -386,13 +490,14 @@ public final class Arena {
 
     public void startGame() {
         List<Player> ps = online();
-        if (ps.size() < minPlayers()) {
+        if (ps.size() < startMin()) {
             state = State.WAITING;
             countdown = -1;
             return;
         }
+        int bots = Math.min(maxPlayers() - ps.size(), botCount());
         Mode mode = chooseMode();
-        if (mode == Mode.TEAMS && ps.size() < 4) {
+        if (mode == Mode.TEAMS && ps.size() + bots < 4) {
             broadcast("<mut>Für Teams braucht es mindestens 4 Spieler – es wird " + Mode.KLASSISCH.display() + " <mut>gespielt.");
             mode = Mode.KLASSISCH;
         }
@@ -408,6 +513,10 @@ public final class Arena {
             if (t.unique() && !used.add(t)) t = Token.KOPF;
             gps.add(new GamePlayer(p.getUniqueId(), p.getName(), t, slot++));
             p.setLevel(0);
+        }
+        if (bots > 0) {
+            gps.addAll(makeBots(bots, slot, used));
+            broadcast("<mut>Mit dabei: <txt>" + bots + " Bot" + (bots == 1 ? "" : "s") + "<mut>.");
         }
         game = new Game(plugin, this, mode, gps, new HashMap<>(teams));
         for (Player p : ps) Msg.title(p, "<acc><bold>Monopoly", mode.display(), 50);
@@ -442,6 +551,8 @@ public final class Arena {
         votes.clear();
         tokens.clear();
         teams.clear();
+        botVotes.clear();
+        solo = false;
         countdown = -1;
         view.resetGame();
         view.status("<ok>Wartet auf Spieler\n<mut>Brett " + id);

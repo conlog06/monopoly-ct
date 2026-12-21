@@ -31,6 +31,12 @@ public final class Account {
         return members.size() > 1;
     }
 
+    /** Nur Bots im Konto (keine echten Spieler)? */
+    public boolean botOnly() {
+        for (GamePlayer gp : members) if (!gp.bot) return false;
+        return !members.isEmpty();
+    }
+
     public boolean anyOnline() {
         for (GamePlayer gp : members) if (gp.online()) return true;
         return false;

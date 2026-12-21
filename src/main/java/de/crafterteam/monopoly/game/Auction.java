@@ -89,13 +89,33 @@ public final class Auction {
     public void bid(Player p, long inc) {
         Account a = bidder(p);
         if (a == null) return;
+        bid(a, inc, p);
+    }
+
+    /** Gebot eines Bots */
+    void botBid(Account a, long inc) {
+        if (!over && active.contains(a)) bid(a, inc, null);
+    }
+
+    /** Bot steigt aus */
+    void botPass(Account a) {
+        if (over || !active.contains(a) || a == leader) return;
+        drop(a);
+        game.broadcast(a.display() + " <mut>steigt aus.");
+    }
+
+    List<Account> active() {
+        return active;
+    }
+
+    private void bid(Account a, long inc, Player p) {
         long amount = nextBid(inc);
         if (a.money < amount) {
-            Msg.send(p, "<bad>Dafür reicht dein Geld nicht.");
+            if (p != null) Msg.send(p, "<bad>Dafür reicht dein Geld nicht.");
             return;
         }
-        if (leader == a && leader != null) {
-            Msg.send(p, "<mut>Du hast schon das Höchstgebot.");
+        if (leader == a) {
+            if (p != null) Msg.send(p, "<mut>Du hast schon das Höchstgebot.");
             return;
         }
         leader = a;

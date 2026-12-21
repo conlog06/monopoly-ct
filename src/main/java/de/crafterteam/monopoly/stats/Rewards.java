@@ -25,6 +25,7 @@ public final class Rewards {
         long winCoins = cfg.getLong("rewards.win-coins", 100), playCoins = cfg.getLong("rewards.play-coins", 20),
                 mgCoins = cfg.getLong("rewards.minigame-coins", 10), winXp = cfg.getLong("rewards.win-xp", 150), playXp = cfg.getLong("rewards.play-xp", 40);
         for (GamePlayer gp : game.players()) {
+            if (gp.bot) continue;
             boolean won = winner != null && gp.account == winner;
             long coins = playCoins + (won ? winCoins : 0) + gp.minigamesWon * mgCoins;
             long xp = playXp + (won ? winXp : 0);

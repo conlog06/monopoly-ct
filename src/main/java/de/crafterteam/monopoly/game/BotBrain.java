@@ -1,0 +1,136 @@
+package de.crafterteam.monopoly.game;
+
+import de.crafterteam.monopoly.board.BoardData;
+import de.crafterteam.monopoly.board.ColorGroup;
+import de.crafterteam.monopoly.board.Field;
+import de.crafterteam.monopoly.board.FieldType;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** Entscheidungen der Computergegner: kaufen, bauen, bieten, handeln, Gefängnis. */
+final class BotBrain {
+
+    /** Notgroschen, den ein Bot nach Käufen behalten will */
+    private static final long RESERVE = 150;
+    /** Notgroschen beim Bauen */
+    private static final long BUILD_RESERVE = 250;
+
+    private BotBrain() {
+    }
+
+    static void turn(Game g, GamePlayer bot) {
+        switch (g.phase()) {
+            case ROLL -> {
+                develop(g, bot);
+                if (bot.jailed && !g.rolledThisTurn()) {
+                    // früh im Spiel lieber raus (Straßen kaufen), später sitzen bleiben (keine Miete zahlen)
+                    boolean pay = g.round() < 12 && bot.account.money > 300;
+                    if (bot.account.jailCards > 0 || pay) g.botJail(bot, pay);
+                }
+                g.botRoll(bot);
+            }
+            case DECIDE -> {
+                Field f = g.pendingBuy();
+                if (f == null) return;
+                if (wantBuy(g, bot.account, f)) g.botBuy(bot);
+                else g.botDecline(bot);
+            }
+            case DEBT -> g.botDebt();
+            case END -> {
+                develop(g, bot);
+                g.botEnd(bot);
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static boolean wantBuy(Game g, Account a, Field f) {
+        if (a.money < f.price()) return false;
+        if (completes(g, a, f)) return true;
+        // blockiert eine Gruppe, die ein anderer fast voll hat
+        for (Account o : g.accounts()) if (o != a && !o.bankrupt && f.group() != null && missingOne(g, o, f)) return true;
+        return a.money - f.price() >= RESERVE;
+    }
+
+    private static boolean completes(Game g, Account a, Field f) {
+        if (f.group() == null) return false;
+        for (Field o : BoardData.group(f.group())) if (o.index() != f.index() && g.owner(o.index()) != a) return false;
+        return true;
+    }
+
+    private static boolean missingOne(Game g, Account o, Field f) {
+        if (f.group() == null) return false;
+        int owned = 0, total = 0;
+        for (Field x : BoardData.group(f.group())) {
+            total++;
+            if (g.owner(x.index()) == o) owned++;
+        }
+        return owned == total - 1;
+    }
+
+    /** Häuser bauen, solange genug Geld übrig bleibt (höchstens 4 pro Zug) */
+    private static void develop(Game g, GamePlayer bot) {
+        Account a = bot.account;
+        for (int n = 0; n < 4; n++) {
+            List<Field> options = new ArrayList<>();
+            for (Field f : BoardData.FIELDS)
+                if (f.type() == FieldType.PROPERTY && g.owner(f.index()) == a && g.canBuild(a, f) == null
+                        && a.money - g.houseCost(f) >= BUILD_RESERVE) options.add(f);
+            if (options.isEmpty()) return;
+            // teuerste Gruppe zuerst (höchste Mieten), dabei immer das am wenigsten bebaute Feld
+            options.sort(Comparator.comparingInt((Field f) -> -f.group().houseCost).thenComparingInt(f -> g.houses(f.index())));
+            if (!g.botBuild(bot, options.get(0))) return;
+        }
+    }
+
+    /** Jede Sekunde während einer Auktion */
+    static void auction(Game g, Auction au) {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        for (Account a : new ArrayList<>(au.active())) {
+            if (!a.botOnly() || a == au.leader()) continue;
+            if (r.nextInt(100) < 35) continue; // nicht alle gleichzeitig
+            Field f = au.field();
+            double factor = completes(g, a, f) ? 1.25 : 0.9;
+            long limit = Math.min((long) (f.price() * factor), a.money - 80);
+            long inc = au.highest() < f.price() / 2 ? 50 : 10;
+            if (au.nextBid(inc) <= limit) au.botBid(a, inc);
+            else if (au.nextBid(10) <= limit) au.botBid(a, 10);
+            else au.botPass(a);
+        }
+    }
+
+    /** Handelsangebot an einen Bot: annehmen, wenn er klar mehr bekommt als er hergibt */
+    static boolean acceptTrade(Game g, Trade t) {
+        Account bot = t.to, other = t.from;
+        double get = t.giveMoney, give = t.takeMoney;
+        for (int i : t.give) get += value(g, bot, i);
+        for (int i : t.take) {
+            give += value(g, bot, i);
+            // nie eine Gruppe für den anderen vervollständigen
+            Field f = BoardData.get(i);
+            if (f.group() != null && f.group() != ColorGroup.UTILITY && missingOneAfter(g, other, t, f)) give += f.price() * 3;
+        }
+        if (bot.money - t.takeMoney < RESERVE / 2) return false;
+        return get >= give * 1.2 && get > 0;
+    }
+
+    private static double value(Game g, Account a, int i) {
+        Field f = BoardData.get(i);
+        double v = g.mortgaged(i) ? f.price() * 0.55 : f.price();
+        if (completes(g, a, f)) v *= 2;
+        return v;
+    }
+
+    /** Hätte other nach dem Tausch die komplette Gruppe von f? */
+    private static boolean missingOneAfter(Game g, Account other, Trade t, Field f) {
+        for (Field x : BoardData.group(f.group())) {
+            boolean ownsAfter = g.owner(x.index()) == other && !t.give.contains(x.index()) || t.take.contains(x.index());
+            if (!ownsAfter) return false;
+        }
+        return true;
+    }
+}
