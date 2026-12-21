@@ -230,7 +230,7 @@ public final class GameListener implements Listener {
         if (monoWorld(e.getPlayer()) && !admin(e.getPlayer())) e.setCancelled(true);
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent e) {
         Player p = e.getPlayer();
         if (!monoWorld(p)) return;
@@ -241,12 +241,52 @@ public final class GameListener implements Listener {
             rescue(p);
             return;
         }
+        // Grenze: nicht vom Brett weg (seitlich und nach oben)
+        if (here != null && to.getWorld().equals(here.view().world())) {
+            int[] bd = here.view().layout().bounds();
+            int m = plugin.getConfig().getInt("border.margin", 6);
+            int maxY = floor + plugin.getConfig().getInt("border.height", 40);
+            double x = clamp(to.getX(), bd[0] - m + 0.3, bd[2] + 1 + m - 0.3), z = clamp(to.getZ(), bd[1] - m + 0.3, bd[3] + 1 + m - 0.3);
+            double y = Math.min(to.getY(), maxY);
+            if (x != to.getX() || z != to.getZ() || y != to.getY()) {
+                Location back = to.clone();
+                back.setX(x);
+                back.setY(y);
+                back.setZ(z);
+                e.setTo(back);
+                if (y != to.getY() && p.isFlying()) p.setVelocity(new org.bukkit.util.Vector(0, -0.2, 0));
+                Long last = borderMsg.get(p.getUniqueId());
+                if (last == null || System.currentTimeMillis() - last > 2000) {
+                    borderMsg.put(p.getUniqueId(), System.currentTimeMillis());
+                    Msg.bar(p, "<bad>Hier ist das Spielfeld zu Ende.");
+                }
+                return;
+            }
+        }
         if (e.getFrom().getBlockX() == to.getBlockX() && e.getFrom().getBlockZ() == to.getBlockZ()) return;
         Arena a = plugin.arenas().arena(p);
         if (a == null || a.game() == null) return;
         Minigame m = a.game().minigame();
         if (m != null) m.onMove(p, to);
     }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTeleport(org.bukkit.event.player.PlayerTeleportEvent e) {
+        if (e.getCause() == org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN
+                || e.getCause() == org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND) return;
+        Arena a = plugin.arenas().arena(e.getPlayer());
+        if (a == null || !e.getTo().getWorld().equals(a.view().world())) return;
+        int[] bd = a.view().layout().bounds();
+        int m = plugin.getConfig().getInt("border.margin", 6);
+        Location to = e.getTo();
+        if (to.getX() < bd[0] - m || to.getX() > bd[2] + 1 + m || to.getZ() < bd[1] - m || to.getZ() > bd[3] + 1 + m) e.setCancelled(true);
+    }
+
+    private static double clamp(double v, double lo, double hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    private final Map<UUID, Long> borderMsg = new HashMap<>();
 
     private void rescue(Player p) {
         Arena a = plugin.arenas().arena(p);

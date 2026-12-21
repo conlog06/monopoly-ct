@@ -22,6 +22,11 @@ players:
   # Spieler beim Betreten des Servers direkt in eine Arena setzen (eigener Monopoly-Server)
   auto-join: true
 
+# Spieler dürfen das Brett nicht verlassen: Abstand zum Brettrand und maximale Höhe über dem Boden (Blöcke)
+border:
+  margin: 6
+  height: 40
+
 countdown:
   seconds: 60
   # wenn die Arena voll ist
