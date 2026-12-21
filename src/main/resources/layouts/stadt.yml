@@ -1,0 +1,47 @@
+# Layout der Map „Stadt“ – großes Brett mit Bauten auf jedem Feld (Minecraft 1.21.11)
+# Koordinaten der Felder [x0, z0, x1, z1] (Blöcke, inklusive), Reihenfolge ab Los.
+# inward = Richtung zur Brettmitte je Seite (Felder 0–9, 10–19, 20–29, 30–39).
+name: Stadt
+floor-y: 87
+inward: ['+z', '-x', '-z', '+x']
+fields:
+  - [-27, -9, -14, 4]   # 0 Los
+  - [-12, -9, 6, 4]   # 1 Badstraße
+  - [8, -9, 24, 4]   # 2 Gemeinschaft
+  - [26, -9, 44, 4]   # 3 Turmstraße
+  - [46, -9, 53, 4]   # 4 Einkommensteuer
+  - [55, -9, 66, 4]   # 5 Südbahnhof
+  - [67, -9, 85, 4]   # 6 Chausseestraße
+  - [87, -9, 103, 4]   # 7 Ereignis
+  - [105, -9, 123, 4]   # 8 Elisenstraße
+  - [124, -9, 142, 4]   # 9 Poststraße
+  - [144, -9, 157, 4]   # 10 Gefängnis
+  - [144, 6, 157, 24]   # 11 Seestraße
+  - [144, 26, 157, 33]   # 12 Elektrizitätswerk
+  - [144, 35, 157, 53]   # 13 Hafenstraße
+  - [144, 54, 157, 72]   # 14 Neue Straße
+  - [144, 73, 157, 84]   # 15 Westbahnhof
+  - [144, 85, 157, 103]   # 16 Münchner Straße
+  - [144, 105, 157, 121]   # 17 Gemeinschaft
+  - [144, 123, 157, 141]   # 18 Wiener Straße
+  - [144, 142, 157, 160]   # 19 Berliner Straße
+  - [144, 162, 157, 175]   # 20 Frei Parken
+  - [124, 162, 142, 175]   # 21 Theaterstraße
+  - [106, 162, 122, 175]   # 22 Ereignis
+  - [85, 162, 104, 175]   # 23 Museumstraße
+  - [67, 162, 84, 175]   # 24 Opernplatz
+  - [55, 162, 66, 175]   # 25 Nordbahnhof
+  - [36, 162, 54, 175]   # 26 Lessingstraße
+  - [17, 162, 35, 175]   # 27 Schillerstraße
+  - [8, 162, 15, 175]   # 28 Wasserwerk
+  - [-12, 162, 6, 175]   # 29 Goethestraße
+  - [-27, 162, -14, 175]   # 30 Gehe ins Gefängnis
+  - [-27, 142, -14, 160]   # 31 Rathausplatz
+  - [-27, 123, -14, 141]   # 32 Hauptstraße
+  - [-27, 105, -14, 121]   # 33 Gemeinschaft
+  - [-27, 85, -14, 103]   # 34 Bahnhofstraße
+  - [-27, 73, -14, 84]   # 35 Hauptbahnhof
+  - [-27, 55, -14, 71]   # 36 Ereignis
+  - [-27, 35, -14, 53]   # 37 Parkstraße
+  - [-27, 26, -14, 33]   # 38 Zusatzsteuer
+  - [-27, 6, -14, 24]   # 39 Schlossallee

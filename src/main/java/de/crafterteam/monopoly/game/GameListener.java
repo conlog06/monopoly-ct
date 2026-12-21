@@ -48,7 +48,14 @@ public final class GameListener implements Listener {
     }
 
     private boolean monoWorld(Player p) {
-        return plugin.arenas().world() != null && p.getWorld().equals(plugin.arenas().world());
+        return plugin.arenas().isGameWorld(p.getWorld());
+    }
+
+    /** Command-Blöcke in den Spielwelten bleiben stumm (Maps mit eigener Technik) */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBlockCommand(org.bukkit.event.server.ServerCommandEvent e) {
+        if (e.getSender() instanceof org.bukkit.command.BlockCommandSender b && plugin.arenas().isGameWorld(b.getBlock().getWorld()))
+            e.setCancelled(true);
     }
 
     private boolean admin(Player p) {
@@ -228,7 +235,9 @@ public final class GameListener implements Listener {
         Player p = e.getPlayer();
         if (!monoWorld(p)) return;
         Location to = e.getTo();
-        if (to.getY() < 50) {
+        Arena here = plugin.arenas().arena(p);
+        int floor = here != null ? here.view().floorY() : 64;
+        if (here != null && to.getWorld().equals(here.view().world()) && to.getY() < floor - 25) {
             rescue(p);
             return;
         }

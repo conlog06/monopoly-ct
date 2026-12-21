@@ -8,6 +8,7 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -15,6 +16,7 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -25,94 +27,160 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntConsumer;
 
-/** Alles Bewegliche auf einem Brett: Feld-Schilder, Häuser, Figuren, Würfel, Hologramme. */
+/**
+ * Alles Bewegliche auf einem Brett: Feld-Schilder, Besitzer-Markierungen, Häuser, Figuren, Würfel, Hologramme.
+ * Funktioniert für das gebaute Standard-Brett und für eigene Maps (Größen skalieren mit der Feldbreite).
+ */
 public final class BoardView {
 
     public static final String TAG = "monopoly";
 
     private final Plugin plugin;
     private final World world;
-    private final int ox, oy, oz;
+    private final Layout layout;
     private final TextDisplay[] labels = new TextDisplay[BoardData.SIZE];
     private final Map<Integer, List<Entity>> houses = new HashMap<>();
+    private final Map<Integer, BlockDisplay> owners = new HashMap<>();
     private final Map<UUID, ItemDisplay> tokens = new HashMap<>();
+    private final Map<UUID, Float> tokenScale = new HashMap<>();
     private final List<Entity> misc = new ArrayList<>();
+    private final Map<Long, Double> tops = new HashMap<>();
+    private final double boardSize;
     private BlockDisplay dieA, dieB;
     private TextDisplay diceText, status, pot, highlightText;
     private BlockDisplay highlight;
 
-    public BoardView(Plugin plugin, World world, int ox, int oy, int oz) {
+    public BoardView(Plugin plugin, World world, Layout layout) {
         this.plugin = plugin;
         this.world = world;
-        this.ox = ox;
-        this.oy = oy;
-        this.oz = oz;
+        this.layout = layout;
+        int[] b = layout.bounds();
+        this.boardSize = Math.max(b[2] - b[0] + 1, b[3] - b[1] + 1);
     }
 
     public World world() {
         return world;
     }
 
-    public Location at(double x, double yOff, double z) {
-        return new Location(world, ox + x, oy + yOff, oz + z);
+    public Layout layout() {
+        return layout;
     }
 
-    /** Spawnpunkt in der Mitte (etwas südlich der Würfel, Blick nach Norden) */
+    public int floorY() {
+        return layout.floorY;
+    }
+
+    private Location at(double x, double y, double z) {
+        return new Location(world, x, y, z);
+    }
+
+    /** Oberkante des Bodens in Spalte (x, z) – erste feste Fläche von oben (nur rund um die Brett-Höhe) */
+    public double top(double x, double z) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        long key = ((long) bx << 32) ^ (bz & 0xffffffffL);
+        Double c = tops.get(key);
+        if (c != null) return c;
+        double y = layout.floorY + 1;
+        for (int yy = layout.floorY + 24; yy >= layout.floorY - 3; yy--) {
+            Block b = world.getBlockAt(bx, yy, bz);
+            if (!b.isPassable() && b.getType() != Material.BARRIER) {
+                y = yy + 1;
+                break;
+            }
+        }
+        tops.put(key, y);
+        return y;
+    }
+
+    /** Höchste Stelle eines Felds (für Schilder über Bauten) */
+    private double fieldTop(int field) {
+        int[] t = layout.tile(field);
+        double max = layout.floorY + 1;
+        int step = Math.max(1, (t[2] - t[0] + 1) * (t[3] - t[1] + 1) > 200 ? 2 : 1);
+        for (int x = t[0]; x <= t[2]; x += step)
+            for (int z = t[1]; z <= t[3]; z += step) max = Math.max(max, top(x + 0.5, z + 0.5));
+        return max;
+    }
+
+    private float width(int field) {
+        int[] t = layout.tile(field);
+        return layout.alongX(field) ? t[2] - t[0] + 1 : t[3] - t[1] + 1;
+    }
+
+    private static float clamp(double v, double lo, double hi) {
+        return (float) Math.max(lo, Math.min(hi, v));
+    }
+
+    /** Größe der Figuren (Breite eines normalen Felds) */
+    private float tokenSize() {
+        return clamp(width(1) * 0.3, 0.9, 3.5);
+    }
+
+    /** Spawnpunkt in der Mitte (etwas versetzt zu den Würfeln) */
     public Location spawn() {
-        Location l = at(Geometry.CENTER, 1.05, Geometry.CENTER + 4);
+        double[] c = layout.center();
+        double off = Math.max(4, boardSize / 9);
+        Location l = at(c[0], top(c[0], c[1] + off) + 0.05, c[1] + off);
         l.setYaw(180f);
         return l;
     }
 
     public Location fieldCenter(int field, double yOff) {
-        double[] c = Geometry.center(field);
-        return at(c[0], yOff, c[1]);
+        double[] c = layout.center(field);
+        return at(c[0], top(c[0], c[1]) + yOff, c[1]);
     }
 
-    public int[] origin() {
-        return new int[]{ox, oy, oz};
-    }
-
-    /** Ist (x, z) auf Feld i? */
     public boolean onField(Location l, int field) {
-        int[] t = Geometry.tile(field);
-        int x = l.getBlockX() - ox, z = l.getBlockZ() - oz;
-        return x >= t[0] && x <= t[2] && z >= t[1] && z <= t[3] && Math.abs(l.getY() - oy) < 3;
+        return layout.contains(field, l.getBlockX(), l.getBlockZ()) && l.getY() > layout.floorY - 3 && l.getY() < layout.floorY + 30;
     }
 
     // ── Aufbau ───────────────────────────────────────────────────
 
     public void build() {
-        BoardBuilder.build(world, ox, oy, oz);
+        if (layout.generated) {
+            int[] t0 = layout.tile(0), g0 = Geometry.tile(0);
+            BoardBuilder.build(world, t0[0] - g0[0], layout.floorY, t0[1] - g0[1]);
+        }
+        tops.clear();
     }
 
     public void spawnStatic() {
         clearAll();
         for (Field f : BoardData.FIELDS) {
-            double[] c = Geometry.center(f.index());
-            labels[f.index()] = text(at(c[0], Geometry.corner(f.index()) ? 2.6 : 2.2, c[1]), "", 0.55f, true);
+            double[] c = layout.center(f.index());
+            float scale = clamp(width(1) * 0.18, 0.55, 2.2) * (Layout.corner(f.index()) ? 1.15f : 1f);
+            labels[f.index()] = text(at(c[0], fieldTop(f.index()) + 1.2 * scale / 0.55, c[1]), "", scale, true);
         }
-        TextDisplay logo = text(at(Geometry.CENTER, 7, Geometry.CENTER), Msg.LOGO + "\n<mut>CrafterTeam", 4f, false);
+        double[] c = layout.center();
+        double ground = top(c[0], c[1]);
+        float big = (float) (boardSize / 9.25);
+        TextDisplay logo = text(at(c[0], ground + big * 1.5, c[1]), Msg.LOGO + "\n<mut>CrafterTeam", big, false);
         logo.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
         misc.add(logo);
-        status = text(at(Geometry.CENTER, 4.6, Geometry.CENTER), "", 1.3f, false);
+        status = text(at(c[0], ground + big * 0.9, c[1]), "", big * 0.32f, false);
         misc.add(status);
-        double[] fp = Geometry.center(20);
-        pot = text(at(fp[0], 3.6, fp[1]), "", 0.8f, false);
+        double[] fp = layout.center(20);
+        pot = text(at(fp[0], fieldTop(20) + 2.6, fp[1]), "", clamp(width(1) * 0.27, 0.8, 3), false);
         misc.add(pot);
-        dieA = die(at(Geometry.CENTER - 0.7, 1.6, Geometry.CENTER));
-        dieB = die(at(Geometry.CENTER + 0.7, 1.6, Geometry.CENTER));
-        diceText = text(at(Geometry.CENTER, 2.6, Geometry.CENTER), "<mut>Würfel", 1f, false);
+        float die = (float) (boardSize / 46);
+        dieA = die(at(c[0] - die * 0.9, ground + die, c[1]), die);
+        dieB = die(at(c[0] + die * 0.9, ground + die, c[1]), die);
+        diceText = text(at(c[0], ground + die * 2.4, c[1]), "<mut>Würfel", die * 1.25f, false);
         misc.add(dieA);
         misc.add(dieB);
         misc.add(diceText);
     }
 
-    private BlockDisplay die(Location l) {
+    private float dieSize() {
+        return (float) (boardSize / 46);
+    }
+
+    private BlockDisplay die(Location l, float size) {
         return world.spawn(l, BlockDisplay.class, d -> {
             d.setBlock(Material.WHITE_CONCRETE.createBlockData());
-            d.setTransformation(cube(0.8f, new Quaternionf()));
+            d.setTransformation(cube(size, new Quaternionf()));
             d.setPersistent(false);
             d.addScoreboardTag(TAG);
             d.setGlowing(true);
@@ -133,7 +201,7 @@ public final class BoardView {
             t.setLineWidth(240);
             t.setBackgroundColor(background ? Color.fromARGB(140, 10, 10, 12) : Color.fromARGB(90, 10, 10, 12));
             t.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
-            t.setViewRange(0.6f);
+            t.setViewRange((float) Math.max(0.6, boardSize / 60.0));
             t.setPersistent(false);
             t.addScoreboardTag(TAG);
         });
@@ -154,8 +222,24 @@ public final class BoardView {
         if (pot != null && pot.isValid()) pot.text(Msg.mm(mm));
     }
 
+    /** Besitzer markieren (null = frei). Standard-Brett: Blöcke einfärben, Maps: farbige Platte auf der Außenkante */
     public void owner(int field, Material color) {
-        BoardBuilder.owner(world, ox, oy, oz, field, color);
+        if (layout.generated) {
+            int[] t0 = layout.tile(0), g0 = Geometry.tile(0);
+            BoardBuilder.owner(world, t0[0] - g0[0], layout.floorY, t0[1] - g0[1], field, color);
+            return;
+        }
+        BlockDisplay old = owners.remove(field);
+        if (old != null) old.remove();
+        if (color == null) return;
+        double[] s = layout.ownerStrip(field);
+        float sx = (float) s[2], sz = (float) s[3];
+        owners.put(field, world.spawn(at(s[0], layout.floorY + 1.01, s[1]), BlockDisplay.class, d -> {
+            d.setBlock(color.createBlockData());
+            d.setTransformation(new Transformation(new Vector3f(-sx / 2, 0, -sz / 2), new Quaternionf(), new Vector3f(sx, 0.12f, sz), new Quaternionf()));
+            d.setPersistent(false);
+            d.addScoreboardTag(TAG);
+        }));
     }
 
     /** 0–4 Häuser, 5 = Hotel */
@@ -164,14 +248,16 @@ public final class BoardView {
         if (old != null) for (Entity e : old) e.remove();
         if (count <= 0) return;
         List<Entity> list = new ArrayList<>();
+        float w = width(field), s = clamp(w * 0.17, 0.5, 2.2);
+        boolean ax = layout.alongX(field);
         if (count >= 5) {
-            double[] h = Geometry.house(field, 4);
-            list.add(building(at(h[0], 1, h[1]), Material.RED_CONCRETE, Geometry.side(field) % 2 == 0 ? 1.8f : 0.7f, 0.9f,
-                    Geometry.side(field) % 2 == 0 ? 0.7f : 1.8f));
+            double[] h = layout.house(field, 4);
+            float along = w * 0.6f, depth = s * 1.4f;
+            list.add(building(at(h[0], top(h[0], h[1]), h[1]), Material.RED_CONCRETE, ax ? along : depth, s * 1.8f, ax ? depth : along));
         } else {
             for (int n = 0; n < count; n++) {
-                double[] h = Geometry.house(field, n);
-                list.add(building(at(h[0], 1, h[1]), Material.LIME_CONCRETE, 0.5f, 0.5f, 0.5f));
+                double[] h = layout.house(field, n);
+                list.add(building(at(h[0], top(h[0], h[1]), h[1]), Material.LIME_CONCRETE, s, s, s));
             }
         }
         houses.put(field, list);
@@ -188,27 +274,36 @@ public final class BoardView {
 
     // ── Figuren ──────────────────────────────────────────────────
 
+    private Location tokenAt(int field, int slot, boolean jailed, double lift) {
+        double[] p = layout.token(field, slot, jailed);
+        float size = tokenSize();
+        Location l = at(p[0], top(p[0], p[1]) + 0.5 * size + lift, p[1]);
+        l.setYaw(layout.yaw(field));
+        return l;
+    }
+
     public void token(UUID id, ItemStack item, Color glow, int field, int slot, boolean jailed) {
         removeToken(id);
-        double[] p = Geometry.token(field, slot, jailed);
-        Location l = at(p[0], 1.45, p[1]);
-        l.setYaw(Geometry.yaw(field));
-        ItemDisplay d = world.spawn(l, ItemDisplay.class, e -> {
+        float size = tokenSize();
+        ItemDisplay d = world.spawn(tokenAt(field, slot, jailed, 0), ItemDisplay.class, e -> {
             e.setItemStack(item);
             e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-            e.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(0.9f, 0.9f, 0.9f), new Quaternionf()));
+            e.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(size, size, size), new Quaternionf()));
             e.setBillboard(Display.Billboard.VERTICAL);
             e.setGlowing(true);
             e.setGlowColorOverride(glow);
             e.setTeleportDuration(3);
+            e.setViewRange((float) Math.max(1, boardSize / 50.0));
             e.setPersistent(false);
             e.addScoreboardTag(TAG);
         });
         tokens.put(id, d);
+        tokenScale.put(id, size);
     }
 
     public void removeToken(UUID id) {
         ItemDisplay d = tokens.remove(id);
+        tokenScale.remove(id);
         if (d != null) d.remove();
     }
 
@@ -217,22 +312,15 @@ public final class BoardView {
         return d == null || !d.isValid() ? null : d.getLocation();
     }
 
-    /** Figur sofort (mit kurzer Gleitbewegung) auf ein Feld setzen */
     public void place(UUID id, int field, int slot, boolean jailed) {
         ItemDisplay d = tokens.get(id);
         if (d == null || !d.isValid()) return;
-        double[] p = Geometry.token(field, slot, jailed);
-        Location l = at(p[0], 1.45, p[1]);
-        l.setYaw(Geometry.yaw(field));
         d.setTeleportDuration(6);
-        d.teleport(l);
+        d.teleport(tokenAt(field, slot, jailed, 0));
     }
 
-    /**
-     * Figur Feld für Feld laufen lassen (vorwärts oder rückwärts) – je Schritt ein Hüpfer.
-     * @param onStep wird bei jedem erreichten Feld aufgerufen (z. B. Los überquert)
-     */
-    public void walk(UUID id, int from, int steps, int slot, java.util.function.IntConsumer onStep, Runnable done) {
+    /** Figur Feld für Feld laufen lassen (vorwärts oder rückwärts) – je Schritt ein Hüpfer. */
+    public void walk(UUID id, int from, int steps, int slot, IntConsumer onStep, Runnable done) {
         ItemDisplay d = tokens.get(id);
         int dir = steps >= 0 ? 1 : -1;
         int total = Math.abs(steps);
@@ -242,7 +330,8 @@ public final class BoardView {
             return;
         }
         int ticksPerStep = total > 12 ? 4 : 6;
-        new org.bukkit.scheduler.BukkitRunnable() {
+        double hop = 0.8 * tokenSize();
+        new BukkitRunnable() {
             int k = 0;
             boolean up = true;
 
@@ -255,27 +344,25 @@ public final class BoardView {
                     return;
                 }
                 int next = Math.floorMod(from + dir * (k + 1), BoardData.SIZE);
-                double[] p = Geometry.token(next, slot, false);
+                Location target = tokenAt(next, slot, false, 0);
                 if (up) {
-                    double[] q = Geometry.token(Math.floorMod(from + dir * k, BoardData.SIZE), slot, false);
-                    Location mid = at((p[0] + q[0]) / 2, 2.25, (p[1] + q[1]) / 2);
-                    mid.setYaw(Geometry.yaw(next));
+                    Location cur = tokenAt(Math.floorMod(from + dir * k, BoardData.SIZE), slot, false, 0);
+                    Location mid = at((cur.getX() + target.getX()) / 2, Math.max(cur.getY(), target.getY()) + hop, (cur.getZ() + target.getZ()) / 2);
+                    mid.setYaw(target.getYaw());
                     d.setTeleportDuration(ticksPerStep / 2);
                     d.teleport(mid);
                     up = false;
                     return;
                 }
-                Location l = at(p[0], 1.45, p[1]);
-                l.setYaw(Geometry.yaw(next));
                 d.setTeleportDuration(ticksPerStep / 2);
-                d.teleport(l);
-                world.playSound(l, Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.4f + 0.04f * k);
+                d.teleport(target);
+                world.playSound(target, Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.4f + 0.04f * k);
                 up = true;
                 k++;
                 onStep.accept(next);
                 if (k >= total) {
                     cancel();
-                    world.spawnParticle(Particle.HAPPY_VILLAGER, l, 8, 0.3, 0.2, 0.3);
+                    world.spawnParticle(Particle.HAPPY_VILLAGER, target, 8, 0.3, 0.2, 0.3);
                     Bukkit.getScheduler().runTaskLater(plugin, done, 4L);
                 }
             }
@@ -289,22 +376,18 @@ public final class BoardView {
             done.run();
             return;
         }
-        double[] p = Geometry.token(field, slot, jailed);
-        Location up = d.getLocation().clone().add(0, 3, 0);
+        double lift = Math.max(3, tokenSize() * 3);
         d.setTeleportDuration(8);
-        d.teleport(up);
+        d.teleport(d.getLocation().clone().add(0, lift, 0));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!d.isValid()) {
                 done.run();
                 return;
             }
-            Location top = at(p[0], 4.5, p[1]);
-            top.setYaw(Geometry.yaw(field));
             d.setTeleportDuration(14);
-            d.teleport(top);
+            d.teleport(tokenAt(field, slot, jailed, lift));
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                Location l = at(p[0], 1.45, p[1]);
-                l.setYaw(Geometry.yaw(field));
+                Location l = tokenAt(field, slot, jailed, 0);
                 d.setTeleportDuration(8);
                 d.teleport(l);
                 world.playSound(l, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.3f);
@@ -321,10 +404,17 @@ public final class BoardView {
         return n >= 1 && n <= 6 ? String.valueOf(FACES.charAt(n - 1)) : "?";
     }
 
-    /** Würfel-Animation; danach steht das Ergebnis über dem Podest */
+    private Location centerLoc() {
+        double[] c = layout.center();
+        return at(c[0], top(c[0], c[1]), c[1]);
+    }
+
+    /** Würfel-Animation; danach steht das Ergebnis über den Würfeln */
     public void roll(int a, int b, String extra, Runnable done) {
-        world.playSound(at(Geometry.CENTER, 1, Geometry.CENTER), Sound.BLOCK_BAMBOO_WOOD_HIT, 1f, 0.8f);
-        new org.bukkit.scheduler.BukkitRunnable() {
+        Location c = centerLoc();
+        float size = dieSize();
+        world.playSound(c, Sound.BLOCK_BAMBOO_WOOD_HIT, 1f, 0.8f);
+        new BukkitRunnable() {
             int t = 0;
 
             @Override
@@ -335,11 +425,11 @@ public final class BoardView {
                         if (d == null || !d.isValid()) continue;
                         d.setInterpolationDelay(0);
                         d.setInterpolationDuration(3);
-                        d.setTransformation(cube(0.8f, new Quaternionf().rotateXYZ(r.nextFloat() * 6.28f, r.nextFloat() * 6.28f, r.nextFloat() * 6.28f)));
+                        d.setTransformation(cube(size, new Quaternionf().rotateXYZ(r.nextFloat() * 6.28f, r.nextFloat() * 6.28f, r.nextFloat() * 6.28f)));
                     }
                     if (diceText != null && diceText.isValid())
                         diceText.text(Msg.mm("<txt>" + face(r.nextInt(1, 7)) + " " + face(r.nextInt(1, 7))));
-                    world.playSound(at(Geometry.CENTER, 1, Geometry.CENTER), Sound.BLOCK_BAMBOO_WOOD_HIT, 0.7f, 1.2f + t * 0.1f);
+                    world.playSound(c, Sound.BLOCK_BAMBOO_WOOD_HIT, 0.7f, 1.2f + t * 0.1f);
                     t++;
                     return;
                 }
@@ -348,11 +438,11 @@ public final class BoardView {
                     if (d == null || !d.isValid()) continue;
                     d.setInterpolationDelay(0);
                     d.setInterpolationDuration(4);
-                    d.setTransformation(cube(0.8f, new Quaternionf()));
+                    d.setTransformation(cube(size, new Quaternionf()));
                 }
                 if (diceText != null && diceText.isValid())
                     diceText.text(Msg.mm("<acc><bold>" + face(a) + " " + face(b) + "</bold> <txt>= " + (a + b) + (extra == null ? "" : "  " + extra)));
-                world.playSound(at(Geometry.CENTER, 1, Geometry.CENTER), Sound.BLOCK_NOTE_BLOCK_BELL, 0.9f, 1.6f);
+                world.playSound(c, Sound.BLOCK_NOTE_BLOCK_BELL, 0.9f, 1.6f);
                 done.run();
             }
         }.runTaskTimer(plugin, 0L, 3L);
@@ -366,10 +456,10 @@ public final class BoardView {
 
     public void highlight(int field) {
         unhighlight();
-        double[] c = Geometry.center(field);
-        int[] t = Geometry.tile(field);
+        double[] c = layout.center(field);
+        int[] t = layout.tile(field);
         float sx = t[2] - t[0] + 1, sz = t[3] - t[1] + 1;
-        highlight = world.spawn(at(t[0], 1.02, t[1]), BlockDisplay.class, d -> {
+        highlight = world.spawn(at(t[0], layout.floorY + 1.02, t[1]), BlockDisplay.class, d -> {
             d.setBlock(Material.LIME_STAINED_GLASS.createBlockData());
             d.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(sx, 0.1f, sz), new Quaternionf()));
             d.setGlowing(true);
@@ -377,7 +467,7 @@ public final class BoardView {
             d.setPersistent(false);
             d.addScoreboardTag(TAG);
         });
-        highlightText = text(at(c[0], 3.8, c[1]), "<ok><bold>▼ ZIEL ▼", 1.6f, false);
+        highlightText = text(at(c[0], fieldTop(field) + 2.6, c[1]), "<ok><bold>▼ ZIEL ▼", clamp(width(1) * 0.5, 1.6, 4), false);
     }
 
     public void unhighlight() {
@@ -389,7 +479,7 @@ public final class BoardView {
 
     // ── Aufräumen ────────────────────────────────────────────────
 
-    /** Figuren, Häuser und Markierungen weg (Schilder bleiben) */
+    /** Figuren, Häuser, Besitz und Markierungen weg (Schilder bleiben) */
     public void resetGame() {
         for (UUID id : new ArrayList<>(tokens.keySet())) removeToken(id);
         for (int f : new ArrayList<>(houses.keySet())) houses(f, 0);
@@ -407,8 +497,8 @@ public final class BoardView {
         for (Entity e : misc) e.remove();
         misc.clear();
         // Reste nach Absturz/Neustart
-        Location c = at(Geometry.CENTER, 0, Geometry.CENTER);
-        for (Entity e : world.getNearbyEntities(c, 30, 15, 30))
+        double r = boardSize / 2 + 12;
+        for (Entity e : world.getNearbyEntities(centerLoc(), r, 60, r))
             if (e.getScoreboardTags().contains(TAG)) e.remove();
     }
 }

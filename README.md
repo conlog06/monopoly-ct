@@ -5,7 +5,7 @@ Begehbares 37×37-Brett mit hüpfenden Figuren, Häusern und Hotels als Display-
 
 ## Features
 
-- **Physisches Brett**: wird beim Start automatisch in der Void-Welt `monopoly` gebaut (ein Brett pro Arena). Farbleisten, Besitzer-Reihe in Spielerfarbe, Gefängniszelle, Würfel-Podest mit Animation, Schilder über jedem Feld.
+- **Physisches Brett**: eigene Maps (Stadt, Klassik) oder ein automatisch gebautes Brett. Farbleisten, Besitzer-Reihe in Spielerfarbe, Gefängniszelle, Würfel-Podest mit Animation, Schilder über jedem Feld.
 - **4 Modi** (Abstimmung im Wartebereich oder fest pro Brett):
   - **Klassisch** – echte Regeln, bis einer übrig ist (Zeitlimit optional)
   - **Speed** – kurze Züge, Speed-Würfel (+1–3, Mr. Monopoly, Bus), Startstraßen, Runden-/Zeitlimit → größtes Vermögen gewinnt
@@ -14,6 +14,18 @@ Begehbares 37×37-Brett mit hüpfenden Figuren, Häusern und Hotels als Display-
 - **Komplette Regeln**: Kaufen, Versteigern, Miete (Farbgruppe ×2, Häuser, Hotels, Bahnhöfe, Werke), gleichmäßiges Bauen mit Bank-Vorrat, Hypotheken, Gefängnis (Pasch, Zahlen, Karte), Ereignis-/Gemeinschaftskarten, Handel (Straßen + Geld), Schulden & Bankrott.
 - **Minigames (Chaos)**: Reaktion, Kopfrechnen, Feld-Sprint (echt übers Brett rennen), Klick-Marathon, Geheimzahl.
 - **Reconnect**: Wer die Verbindung verliert, kann zurückkommen – bis dahin laufen seine Züge automatisch.
+
+## Maps
+
+Pro Arena wird ein Brett aus `boards` in der `config.yml` genutzt:
+
+| Name | Brett | Welt ablegen als |
+| --- | --- | --- |
+| `stadt` | großes Brett mit Bauten auf jedem Feld (MC 1.21.11) | `plugins/Monopoly/maps/stadt.zip` |
+| `klassik` | flaches klassisches Brett mit Logo (MC 1.19.2) | `plugins/Monopoly/maps/klassik.zip` |
+| `generated` | automatisch gebautes Standard-Brett | – |
+
+Zip oder Ordner, egal wie verschachtelt – das Plugin sucht den `region`-Ordner. Jede Arena bekommt eine eigene Kopie (`mono_<arena>`), neu kopiert wird nur, wenn sich die Map ändert. Datapacks der Map werden nicht übernommen, Command-Blöcke im Brett werden geleert. Die Feld-Koordinaten stehen in `maps/<name>.yml` – für eigene Maps einfach eine neue Datei nach dem gleichen Muster anlegen.
 
 ## Netzwerk-Anbindung
 

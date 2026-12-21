@@ -2,10 +2,19 @@
 # ║  Monopoly – CrafterTeam                              ║
 # ╚══════════════════════════════════════════════════════╝
 
-# Welt, in der die Bretter automatisch gebaut werden (leere Void-Welt)
-world: monopoly
 # Anzahl Bretter/Arenen auf diesem Server (je Brett eine Runde gleichzeitig)
 arenas: 2
+
+# Spielbrett je Arena (der Reihe nach, wiederholt sich):
+#   stadt    = Map „Stadt“ (großes Brett mit Bauten)      → Welt als plugins/Monopoly/maps/stadt.zip (oder Ordner maps/stadt/)
+#   klassik  = Map „Klassik“ (flaches Brett mit Logo)     → Welt als plugins/Monopoly/maps/klassik.zip (oder Ordner maps/klassik/)
+#   generated = automatisch gebautes Standard-Brett (braucht keine Map)
+# Eigene Maps: Welt + maps/<name>.yml mit den 40 Feld-Koordinaten (Vorlage: stadt.yml).
+# Fehlt eine Map, wird für diese Arena automatisch das Standard-Brett gebaut.
+boards: [stadt, klassik]
+
+# Welt für gebaute Standard-Bretter (leere Void-Welt)
+world: monopoly
 
 players:
   min: 2

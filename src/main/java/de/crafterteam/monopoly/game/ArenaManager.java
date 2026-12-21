@@ -2,6 +2,8 @@ package de.crafterteam.monopoly.game;
 
 import de.crafterteam.monopoly.Monopoly;
 import de.crafterteam.monopoly.board.BoardView;
+import de.crafterteam.monopoly.board.Layout;
+import de.crafterteam.monopoly.board.MapLoader;
 import de.crafterteam.monopoly.util.Msg;
 import de.crafterteam.monopoly.util.VoidGenerator;
 import org.bukkit.Bukkit;
@@ -24,10 +26,24 @@ public final class ArenaManager {
 
     private final Monopoly plugin;
     private final List<Arena> arenas = new ArrayList<>();
+    private final MapLoader maps;
     private World world;
 
     public ArenaManager(Monopoly plugin) {
         this.plugin = plugin;
+        this.maps = new MapLoader(plugin);
+    }
+
+    public MapLoader maps() {
+        return maps;
+    }
+
+    /** Ist das eine Monopoly-Welt (gebaute Bretter oder Map-Kopie)? */
+    public boolean isGameWorld(World w) {
+        if (w == null) return false;
+        if (w.equals(world)) return true;
+        for (Arena a : arenas) if (a.view().world().equals(w)) return true;
+        return false;
     }
 
     public World world() {
@@ -65,21 +81,43 @@ public final class ArenaManager {
         world.setDifficulty(Difficulty.PEACEFUL);
         world.setTime(6000);
         world.setStorm(false);
+        maps.saveDefaults();
+        List<String> boards = plugin.getConfig().getStringList("boards");
+        if (boards.isEmpty()) boards = List.of("generated");
         int count = Math.max(1, Math.min(20, plugin.getConfig().getInt("arenas", 2)));
         for (int i = 1; i <= count; i++) {
-            int ox = (i - 1) * SPACING;
+            String board = boards.get((i - 1) % boards.size()).toLowerCase(java.util.Locale.ROOT);
+            World w = world;
+            Layout layout = null;
+            if (!board.equals("generated") && !board.equals("standard")) {
+                MapLoader.Loaded l = maps.load(board, "mono_" + i);
+                if (l != null) {
+                    w = l.world();
+                    layout = l.layout();
+                } else plugin.getLogger().warning("Brett " + i + ": Map " + board + " nicht verfügbar – nutze das gebaute Standard-Brett.");
+            }
+            if (layout == null) layout = Layout.generated((i - 1) * SPACING, Y, 0);
             // Chunks des Bretts dauerhaft laden – sonst verschwinden Schilder, Figuren und Häuser
-            for (int cx = (ox - 8) >> 4; cx <= (ox + 46) >> 4; cx++)
-                for (int cz = -8 >> 4; cz <= 46 >> 4; cz++) world.addPluginChunkTicket(cx, cz, plugin);
-            BoardView view = new BoardView(plugin, world, ox, Y, 0);
+            int[] b = layout.bounds();
+            for (int cx = (b[0] - 12) >> 4; cx <= (b[2] + 12) >> 4; cx++)
+                for (int cz = (b[1] - 12) >> 4; cz <= (b[3] + 12) >> 4; cz++) w.addPluginChunkTicket(cx, cz, plugin);
+            if (!layout.generated) {
+                int n = MapLoader.disableCommandBlocks(w, layout);
+                if (n > 0) plugin.getLogger().info("Brett " + i + ": " + n + " Command-Blöcke der Map geleert.");
+            }
+            BoardView view = new BoardView(plugin, w, layout);
             view.build();
             view.spawnStatic();
             Arena a = new Arena(plugin, i, view);
             a.reset();
             arenas.add(a);
+            plugin.getLogger().info("Brett " + i + ": " + layout.name + (layout.generated ? " (gebaut)" : " (Map " + board + ")"));
         }
-        world.setSpawnLocation(arenas.get(0).view().spawn());
-        plugin.getLogger().info(count + " Monopoly-Brett(er) gebaut.");
+        for (Arena a : arenas)
+            if (a.view().world().equals(world)) {
+                world.setSpawnLocation(a.view().spawn());
+                break;
+            }
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             for (Arena a : arenas) a.tick();
         }, 20L, 20L);

@@ -130,7 +130,7 @@ public final class Arena {
     /** Anzeigename in der Lobby-Auswahl */
     public String mapName() {
         Mode m = game != null ? game.mode() : fixedMode();
-        return "Brett " + id + (m != null ? " · " + m.label : "");
+        return view.layout().name + " #" + id + (m != null ? " · " + m.label : "");
     }
 
     // ══════════════════════════════════════════════════════════════
