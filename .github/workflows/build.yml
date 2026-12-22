@@ -24,10 +24,14 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          mvn -B package 2>&1 | tee build.log || {
-            grep -E '^\[ERROR\] /' build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
-            exit 1
-          }
+          for i in 1 2 3 4; do
+            if mvn -B -Daether.connector.http.retryHandler.count=5 package 2>&1 | tee build.log; then exit 0; fi
+            # Maven Central drosselt manchmal (429) – dann kurz warten und nochmal
+            if grep -q "429" build.log && ! grep -qE '^\[ERROR\] /' build.log; then sleep $((i * 20)); continue; fi
+            break
+          done
+          grep -E '^\[ERROR\] /' build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+          exit 1
 
       - name: Version lesen
         id: v
