@@ -116,6 +116,7 @@ public final class GameListener implements Listener {
             case "botvote" -> a.toggleBotVote(p);
             case "rules" -> Menus.rules(p);
             case "profile" -> de.crafterteam.monopoly.gui.ProfileMenus.profile(p);
+            case "houserules" -> Menus.houseRules(p, a);
             case "leave" -> leave(p, a, g);
             case "roll" -> {
                 if (g != null) {

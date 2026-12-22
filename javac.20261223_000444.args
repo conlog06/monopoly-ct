@@ -1,0 +1,4 @@
+-d
+/tmp/out
+-proc:none
+@/tmp/srcs

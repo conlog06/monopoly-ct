@@ -36,6 +36,7 @@ public final class Hotbar {
         } else if (a.adminBots() != null && a.adminBots() > 0)
             inv.setItem(3, Items.make(Material.COMMAND_BLOCK, null, "<ok>Bots aktiv", "<mut>Ein Admin hat Bots für dieses Brett eingeschaltet"));
         inv.setItem(4, Items.make(Material.BOOK, "rules", "<txt><bold>Spielregeln"));
+        inv.setItem(5, Items.make(Material.KNOWLEDGE_BOOK, "houserules", "<pri><bold>Hausregeln", "<mut>Abstimmen: Frei-Parken-Topf, keine Auktionen …"));
         inv.setItem(6, Items.make(Material.PLAYER_HEAD, "profile", "<acc><bold>Profil", "<mut>Erfolge, Titel, Aufgaben, Shop"));
         inv.setItem(8, Items.make(Material.RED_BED, "leave", "<bad><bold>Zur Lobby"));
         inv.setHeldItemSlot(0);

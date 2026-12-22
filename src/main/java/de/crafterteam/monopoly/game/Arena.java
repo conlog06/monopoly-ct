@@ -51,6 +51,7 @@ public final class Arena {
     private final Map<UUID, Token> tokens = new HashMap<>();
     private final Map<UUID, Integer> teams = new HashMap<>();
     private final Set<UUID> botVotes = new java.util.HashSet<>();
+    private final Map<UUID, Set<Rule>> ruleVotes = new HashMap<>();
     /** Admin: null = automatisch (Solo/Abstimmung), 0 = Bots aus, sonst auf so viele Teilnehmer auffüllen */
     private Integer adminBots;
     private boolean solo;
@@ -196,6 +197,7 @@ public final class Arena {
         tokens.remove(u);
         teams.remove(u);
         botVotes.remove(u);
+        ruleVotes.remove(u);
         if (players.size() != 1) solo = false;
         if (game != null) {
             GamePlayer gp = game.player(u);
@@ -293,6 +295,45 @@ public final class Arena {
                 if (p != null) l.add(p.getName());
             }
         return l;
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Hausregeln
+    // ══════════════════════════════════════════════════════════════
+
+    public int ruleVotes(Rule r) {
+        int n = 0;
+        for (Set<Rule> s : ruleVotes.values()) if (s.contains(r)) n++;
+        return n;
+    }
+
+    public boolean ruleVote(Player p, Rule r) {
+        Set<Rule> s = ruleVotes.get(p.getUniqueId());
+        return s != null && s.contains(r);
+    }
+
+    /** Immer aktiv (Config) oder Mehrheit der Spieler im Wartebereich */
+    public Set<Rule> activeRules() {
+        Set<Rule> out = java.util.EnumSet.noneOf(Rule.class);
+        for (String s : plugin.getConfig().getStringList("rules.always")) {
+            try {
+                out.add(Rule.valueOf(s.toUpperCase(java.util.Locale.ROOT)));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        int n = Math.max(1, players.size());
+        for (Rule r : Rule.values()) if (ruleVotes(r) * 2 > n) out.add(r);
+        return out;
+    }
+
+    public void toggleRule(Player p, Rule r) {
+        if (!state.joinable()) return;
+        Set<Rule> s = ruleVotes.computeIfAbsent(p.getUniqueId(), k -> java.util.EnumSet.noneOf(Rule.class));
+        boolean yes = s.add(r);
+        if (!yes) s.remove(r);
+        boolean active = activeRules().contains(r);
+        broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>stimmt " + (yes ? "<ok>für" : "<bad>gegen") + " <txt>" + r.label
+                + " <dim>(" + ruleVotes(r) + "/" + players.size() + ")" + (active ? " <ok>✔ aktiv" : ""));
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -448,6 +489,8 @@ public final class Arena {
         l.add("  ");
         l.add("<mut>Figur <txt>" + token(p).label);
         int b = botCount();
+        int rc = activeRules().size();
+        if (rc > 0) l.add("<mut>Hausregeln <acc>" + rc);
         if (b > 0) l.add("<mut>Bots <ok>+" + b);
         else if (botsAllowed() && adminBots == null && players.size() > 1) l.add("<mut>Bots <dim>" + botVotes.size() + "/" + players.size() + " Stimmen");
         l.add(state == State.COUNTDOWN ? "<acc>Start in " + countdown + "s" : "<mut>Warte auf Spieler …");
@@ -519,7 +562,13 @@ public final class Arena {
             gps.addAll(makeBots(bots, slot, used));
             broadcast("<mut>Mit dabei: <txt>" + bots + " Bot" + (bots == 1 ? "" : "s") + "<mut>.");
         }
-        game = new Game(plugin, this, mode, gps, new HashMap<>(teams));
+        Set<Rule> rules = activeRules();
+        game = new Game(plugin, this, mode, gps, new HashMap<>(teams), rules);
+        if (!rules.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (Rule r : rules) sb.append(sb.isEmpty() ? "" : "<mut>, ").append("<txt>").append(r.label);
+            broadcast("<mut>Hausregeln: " + sb);
+        }
         for (Player p : ps) Msg.title(p, "<acc><bold>Monopoly", mode.display(), 50);
         game.start();
         game.refreshHotbars();
@@ -553,6 +602,7 @@ public final class Arena {
         tokens.clear();
         teams.clear();
         botVotes.clear();
+        ruleVotes.clear();
         solo = false;
         countdown = -1;
         view.resetGame();

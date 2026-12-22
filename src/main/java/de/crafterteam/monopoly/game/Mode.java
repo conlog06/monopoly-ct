@@ -7,7 +7,13 @@ public enum Mode {
     KLASSISCH("Klassisch", Material.GOLD_INGOT, "<acc>", "Echte Regeln: kaufen, bauen, abkassieren.", "Wer zuletzt übrig ist, gewinnt."),
     SPEED("Speed", Material.SUGAR, "<info>", "Kurze Züge, Speed-Würfel mit Mr. Monopoly & Bus,", "Startstraßen – nach dem Limit zählt das Vermögen."),
     TEAMS("Teams", Material.SHIELD, "<pri>", "Teams à 2: gemeinsames Konto & gemeinsamer Besitz.", "Keine Miete im eigenen Team."),
-    CHAOS("Chaos", Material.TNT, "<bad>", "Jede Runde ein Chaos-Ereignis, Minigames um Geld,", "Frei-Parken-Topf und doppeltes Los.");
+    CHAOS("Chaos", Material.TNT, "<bad>", "Jede Runde ein Chaos-Ereignis, Minigames um Geld,", "Frei-Parken-Topf und doppeltes Los."),
+    MEGA("Mega", Material.END_ROD, "<#C084FC>", "Speed-Würfel, mehr Startgeld und Wolkenkratzer", "nach dem Hotel – die ganz großen Mieten.");
+
+    /** Speed-Würfel (+1–3, Mr. Monopoly, Bus) */
+    public boolean speedDie() {
+        return this == SPEED || this == MEGA;
+    }
 
     public final String label;
     public final Material icon;

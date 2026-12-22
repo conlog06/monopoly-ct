@@ -242,7 +242,7 @@ public final class BoardView {
         }));
     }
 
-    /** 0–4 Häuser, 5 = Hotel */
+    /** 0–4 Häuser, 5 = Hotel, 6 = Wolkenkratzer (Mega) */
     public void houses(int field, int count) {
         List<Entity> old = houses.remove(field);
         if (old != null) for (Entity e : old) e.remove();
@@ -250,14 +250,26 @@ public final class BoardView {
         List<Entity> list = new ArrayList<>();
         float w = width(field), s = clamp(w * 0.17, 0.5, 2.2);
         boolean ax = layout.alongX(field);
-        if (count >= 5) {
-            double[] h = layout.house(field, 4);
-            float along = w * 0.6f, depth = s * 1.4f;
-            list.add(building(at(h[0], top(h[0], h[1]), h[1]), Material.RED_CONCRETE, ax ? along : depth, s * 1.8f, ax ? depth : along));
+        double[] h = layout.house(field, 4);
+        Location base = at(h[0], top(h[0], h[1]), h[1]);
+        if (count >= 6) {
+            // Wolkenkratzer: Glasturm mit Dach und Antenne
+            float f = s * 1.3f, height = s * 5f;
+            list.add(building(base, Material.LIGHT_BLUE_STAINED_GLASS, f, height, f));
+            list.add(building(base.clone().add(0, height * 0.02, 0), Material.GRAY_CONCRETE, f * 0.55f, height * 0.97f, f * 0.55f));
+            list.add(building(base.clone().add(0, height, 0), Material.WHITE_CONCRETE, f * 1.05f, s * 0.15f, f * 1.05f));
+            list.add(building(base.clone().add(0, height + s * 0.15, 0), Material.LIGHTNING_ROD, s * 0.3f, s * 1.2f, s * 0.3f));
+        } else if (count == 5) {
+            // Hotel: langer roter Bau mit Satteldach
+            float along = w * 0.6f, depth = s * 1.4f, height = s * 1.4f;
+            list.add(building(base, Material.RED_CONCRETE, ax ? along : depth, height, ax ? depth : along));
+            list.add(roof(base.clone().add(0, height, 0), Material.RED_TERRACOTTA, depth, along, ax));
         } else {
             for (int n = 0; n < count; n++) {
-                double[] h = layout.house(field, n);
-                list.add(building(at(h[0], top(h[0], h[1]), h[1]), Material.LIME_CONCRETE, s, s, s));
+                double[] p = layout.house(field, n);
+                Location l = at(p[0], top(p[0], p[1]), p[1]);
+                list.add(building(l, Material.LIME_CONCRETE, s, s * 0.8f, s));
+                list.add(roof(l.clone().add(0, s * 0.8, 0), Material.GREEN_TERRACOTTA, s, s, ax));
             }
         }
         houses.put(field, list);
@@ -267,6 +279,22 @@ public final class BoardView {
         return world.spawn(l, BlockDisplay.class, d -> {
             d.setBlock(m.createBlockData());
             d.setTransformation(new Transformation(new Vector3f(-sx / 2, 0, -sz / 2), new Quaternionf(), new Vector3f(sx, sy, sz), new Quaternionf()));
+            d.setPersistent(false);
+            d.addScoreboardTag(TAG);
+        });
+    }
+
+    /** Satteldach: um 45° gedrehter Quader, untere Hälfte steckt im Haus. First entlang der Laufrichtung. */
+    private BlockDisplay roof(Location l, Material m, float width, float length, boolean ridgeAlongX) {
+        float side = (float) (width / Math.sqrt(2));
+        Quaternionf rot = ridgeAlongX ? new Quaternionf().rotateX((float) Math.PI / 4) : new Quaternionf().rotateZ((float) Math.PI / 4);
+        Vector3f scale = ridgeAlongX ? new Vector3f(length, side, side) : new Vector3f(side, side, length);
+        Vector3f half = new Vector3f(scale).mul(0.5f);
+        rot.transform(half);
+        Vector3f translation = new Vector3f(half).negate();
+        return world.spawn(l, BlockDisplay.class, d -> {
+            d.setBlock(m.createBlockData());
+            d.setTransformation(new Transformation(translation, rot, scale, new Quaternionf()));
             d.setPersistent(false);
             d.addScoreboardTag(TAG);
         });

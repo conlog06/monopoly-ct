@@ -23,8 +23,8 @@ public final class Cards {
     private Cards() {
     }
 
-    public static Deque<Card> chance() {
-        List<Card> l = new ArrayList<>();
+    public static Deque<Card> chance(List<Card> extra) {
+        List<Card> l = new ArrayList<>(extra);
         l.add(new Card("Rücke vor bis auf <ok>Los</ok>.", (g, gp, d) -> g.moveTo(gp, 0, true, d)));
         l.add(new Card("Rücke vor bis zur <#3B82F6>Schlossallee</#3B82F6>.", (g, gp, d) -> g.moveTo(gp, 39, true, d)));
         l.add(new Card("Rücke vor bis zum <#EF4444>Opernplatz</#EF4444>. Über Los gibt's Gehalt.", (g, gp, d) -> g.moveTo(gp, 24, true, d)));
@@ -53,8 +53,8 @@ public final class Cards {
         return new ArrayDeque<>(l);
     }
 
-    public static Deque<Card> chest() {
-        List<Card> l = new ArrayList<>();
+    public static Deque<Card> chest(List<Card> extra) {
+        List<Card> l = new ArrayList<>(extra);
         l.add(new Card("Rücke vor bis auf <ok>Los</ok>.", (g, gp, d) -> g.moveTo(gp, 0, true, d)));
         l.add(new Card("Die Bank verrechnet sich zu deinen Gunsten: <ok>+200</ok>.", (g, gp, d) -> g.gain(gp.account, 200, d)));
         l.add(new Card("Arztrechnung: <bad>-50</bad>.", (g, gp, d) -> g.payTax(gp, 50, d)));
@@ -79,6 +79,41 @@ public final class Cards {
         l.add(new Card("Du erbst: <ok>+100</ok>.", (g, gp, d) -> g.gain(gp.account, 100, d)));
         Collections.shuffle(l);
         return new ArrayDeque<>(l);
+    }
+
+    /**
+     * Eigene Karten aus der Config. Jede Karte: text + aktion + wert.
+     * aktion: geld (+wert), zahlen (−wert, Topf), feld (vorrücken bis Feld wert), zurueck (wert Felder zurück),
+     * gefaengnis, freikarte, jeder-zahlt (jeder Mitspieler zahlt dir wert), an-jeden (du zahlst jedem wert)
+     */
+    public static List<Card> custom(List<java.util.Map<?, ?>> raw) {
+        List<Card> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (java.util.Map<?, ?> m : raw) {
+            Object t = m.get("text"), a = m.get("aktion"), w = m.get("wert");
+            if (t == null || a == null) continue;
+            String text = t.toString();
+            int v = w instanceof Number n ? n.intValue() : 0;
+            Effect e = switch (a.toString().toLowerCase(java.util.Locale.ROOT)) {
+                case "geld" -> (g, gp, d) -> g.gain(gp.account, v, d);
+                case "zahlen" -> (g, gp, d) -> g.payTax(gp, v, d);
+                case "feld" -> (g, gp, d) -> g.moveTo(gp, Math.floorMod(v, BoardData.SIZE), true, d);
+                case "zurueck", "zurück" -> (g, gp, d) -> g.moveBy(gp, -Math.abs(v), d);
+                case "gefaengnis", "gefängnis" -> (g, gp, d) -> {
+                    g.sendToJail(gp);
+                    d.run();
+                };
+                case "freikarte" -> (g, gp, d) -> {
+                    gp.account.jailCards++;
+                    d.run();
+                };
+                case "jeder-zahlt" -> (g, gp, d) -> g.collectEach(gp, v, d);
+                case "an-jeden" -> (g, gp, d) -> g.payEach(gp, v, d);
+                default -> null;
+            };
+            if (e != null) out.add(new Card(text, e));
+        }
+        return out;
     }
 
     /** Für Bot-/Debug-Zwecke: Anzahl Felder */

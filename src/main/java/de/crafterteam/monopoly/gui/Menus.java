@@ -72,6 +72,8 @@ public final class Menus {
                 l.add("<mut>Miete <txt>" + Msg.money(f.rents()[0]) + " <dim>(Gruppe komplett: ×2)");
                 for (int h = 1; h <= 4; h++) l.add("<mut>  " + h + " Haus" + (h > 1 ? "er" : "") + ": <txt>" + Msg.money(f.rents()[h]));
                 l.add("<mut>  Hotel: <txt>" + Msg.money(f.rents()[5]));
+                if (g != null && g.mode() == de.crafterteam.monopoly.game.Mode.MEGA)
+                    l.add("<#C084FC>  Wolkenkratzer: <txt>" + Msg.money(Math.round(f.rents()[5] * 1.5 / 10.0) * 10) + " <dim>(" + Msg.money(f.houseCost() * 2L) + ")");
             }
             case RAILROAD -> {
                 l.add("<mut>Preis <acc>" + Msg.money(f.price()));
@@ -92,7 +94,7 @@ public final class Menus {
             else {
                 l.add("<mut>Besitzer: " + o.display());
                 int h = g.houses(f.index());
-                if (h > 0) l.add("<mut>Bebaut: " + (h >= 5 ? "<bad>Hotel" : "<ok>" + h + " Haus" + (h > 1 ? "er" : "")));
+                if (h > 0) l.add("<mut>Bebaut: " + (h >= 6 ? "<#C084FC>Wolkenkratzer" : h >= 5 ? "<bad>Hotel" : "<ok>" + h + " Haus" + (h > 1 ? "er" : "")));
                 if (g.mortgaged(f.index())) l.add("<bad>Belastet <dim>(Ablösen: " + Msg.money(f.unmortgage()) + ")");
                 else if (f.type() != FieldType.UTILITY) l.add("<mut>Aktuelle Miete: <acc>" + Msg.money(g.baseRent(f)));
             }
@@ -182,6 +184,24 @@ public final class Menus {
             click(q);
             team(q, a);
         });
+        g.open(p);
+    }
+
+    public static void houseRules(Player p, Arena a) {
+        Gui g = new Gui("houserules", 3, "<pri><bold>Hausregeln – Abstimmung");
+        g.fill();
+        var active = a.activeRules();
+        int slot = 10;
+        for (de.crafterteam.monopoly.game.Rule r : de.crafterteam.monopoly.game.Rule.values()) {
+            boolean mine = a.ruleVote(p, r), on = active.contains(r);
+            g.set(slot++, Items.glow(Items.make(r.icon, null, (on ? "<ok>✔ " : "<txt>") + r.label, "<mut>" + r.text, "",
+                    "<txt>Stimmen: <acc>" + a.ruleVotes(r) + "<dim>/" + a.playerCount() + " <dim>(Mehrheit nötig)",
+                    mine ? "<ok>Du bist dafür – Klick zum Zurücknehmen" : "<dim>Klick: dafür stimmen"), on), q -> {
+                a.toggleRule(q, r);
+                click(q);
+                houseRules(q, a);
+            });
+        }
         g.open(p);
     }
 
@@ -302,7 +322,7 @@ public final class Menus {
         if (f.type() == FieldType.PROPERTY) {
             String why = game.canBuild(a, f);
             g.set(11, why == null && may
-                    ? Items.make(Material.LIME_CONCRETE, null, "<ok><bold>" + (game.houses(f.index()) == 4 ? "Hotel" : "Haus") + " bauen", "<mut>Kosten: <txt>" + Msg.money(game.houseCost(f)))
+                    ? Items.make(Material.LIME_CONCRETE, null, "<ok><bold>" + (game.houses(f.index()) == 5 ? "Wolkenkratzer" : game.houses(f.index()) == 4 ? "Hotel" : "Haus") + " bauen", "<mut>Kosten: <txt>" + Msg.money(game.buildCost(f)))
                     : Items.make(Material.GRAY_CONCRETE, null, "<dim>Bauen", "<bad>" + (may ? why : "Nur in deinem Zug")), q -> {
                 game.build(q, f);
                 property(q, game, f);
@@ -347,6 +367,7 @@ public final class Menus {
             info.add("<mut>Modus " + game.mode().display() + " <dim>| <mut>Runde <txt>" + game.round());
             if (game.event() != null) info.add("<bad>⚡ " + game.event().label + " <mut>– " + game.event().text);
             if (game.pot() > 0) info.add("<ok>Frei-Parken-Topf: " + Msg.money(game.pot()));
+            for (de.crafterteam.monopoly.game.Rule r : game.rules()) info.add("<pri>Hausregel: <txt>" + r.label);
             g.set(53, Items.make(Material.CLOCK, null, "<acc><bold>Info", info), null);
         }
         g.open(p);

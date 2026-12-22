@@ -65,7 +65,8 @@ public final class Game {
     private final Account[] owner = new Account[BoardData.SIZE];
     private final int[] houses = new int[BoardData.SIZE];
     private final boolean[] mortgaged = new boolean[BoardData.SIZE];
-    private final Deque<Cards.Card> chance = Cards.chance(), chest = Cards.chest();
+    private final Deque<Cards.Card> chance, chest;
+    private final java.util.Set<Rule> rules;
     private final BossBar bar = BossBar.bossBar(Msg.mm(""), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
 
     private int housesLeft = 32, hotelsLeft = 12;
@@ -82,8 +83,11 @@ public final class Game {
     private Minigame minigame;
     private BukkitTask ticker;
 
-    public Game(Monopoly plugin, Arena arena, Mode mode, List<GamePlayer> players, Map<UUID, Integer> teamChoice) {
+    public Game(Monopoly plugin, Arena arena, Mode mode, List<GamePlayer> players, Map<UUID, Integer> teamChoice, java.util.Set<Rule> rules) {
         this.plugin = plugin;
+        this.rules = rules.isEmpty() ? java.util.EnumSet.noneOf(Rule.class) : java.util.EnumSet.copyOf(rules);
+        this.chance = Cards.chance(Cards.custom(plugin.getConfig().getMapList("cards.ereignis")));
+        this.chest = Cards.chest(Cards.custom(plugin.getConfig().getMapList("cards.gemeinschaft")));
         this.arena = arena;
         this.mode = mode;
         this.view = arena.view();
@@ -195,6 +199,19 @@ public final class Game {
         return event == ChaosEvent.BUILD_BOOM ? 0.5 : 1;
     }
 
+    public java.util.Set<Rule> rules() {
+        return rules;
+    }
+
+    private boolean potActive() {
+        return rules.contains(Rule.POT) || (mode == Mode.CHAOS && cfgBool("free-parking-pot", true));
+    }
+
+    /** Kosten der nächsten Baustufe (Wolkenkratzer = doppelter Hauspreis) */
+    public int buildCost(Field f) {
+        return houses[f.index()] >= 5 ? houseCost(f) * 2 : houseCost(f);
+    }
+
     public int houseCost(Field f) {
         return (int) Math.ceil(f.houseCost() * houseFactor());
     }
@@ -212,7 +229,7 @@ public final class Game {
     // ══════════════════════════════════════════════════════════════
 
     private void setupAccounts(List<GamePlayer> players, Map<UUID, Integer> teamChoice) {
-        long money = cfgInt("start-money", 1500);
+        long money = cfgInt("start-money", 1500) + (rules.contains(Rule.RICH_START) ? 500 : 0);
         PlayerColor[] colors = PlayerColor.values();
         List<GamePlayer> shuffled = new ArrayList<>(players);
         java.util.Collections.shuffle(shuffled);
@@ -284,8 +301,8 @@ public final class Game {
             }
         }
         refreshLabels();
-        if (mode == Mode.SPEED) {
-            int n = cfgInt("start-properties", 2);
+        if (mode == Mode.SPEED || mode == Mode.MEGA) {
+            int n = cfgInt("start-properties", mode == Mode.SPEED ? 2 : 0);
             List<Field> free = new ArrayList<>();
             for (Field f : BoardData.FIELDS) if (f.type() == FieldType.PROPERTY) free.add(f);
             java.util.Collections.shuffle(free);
@@ -456,7 +473,7 @@ public final class Game {
         rolledThisTurn = true;
         ThreadLocalRandom r = ThreadLocalRandom.current();
         int a = r.nextInt(1, 7), b = r.nextInt(1, 7);
-        int speed = mode == Mode.SPEED && !gp.jailed ? r.nextInt(1, 7) : 0;
+        int speed = mode.speedDie() && !gp.jailed ? r.nextInt(1, 7) : 0;
         String extra = speed == 0 ? null : speed <= 3 ? "<info>+" + speed : speed <= 5 ? "<acc>Mr. Monopoly" : "<pri>Bus";
         boolean dbl = a == b;
         view.roll(a, b, extra, gp.bot ? org.bukkit.Material.WHITE_CONCRETE
@@ -617,7 +634,7 @@ public final class Game {
     private void passGo(GamePlayer gp, boolean exact) {
         long salary = plugin.getConfig().getLong("money.go-salary", 200);
         if (event == ChaosEvent.BONUS_GO) salary *= 2;
-        if (exact && mode == Mode.CHAOS && cfgBool("double-go", true)) salary *= 2;
+        if (exact && ((mode == Mode.CHAOS && cfgBool("double-go", true)) || rules.contains(Rule.DOUBLE_GO))) salary *= 2;
         gp.account.money += salary;
         ev(gp, Ev.PASS_GO, 1);
         Player p = gp.player();
@@ -667,6 +684,9 @@ public final class Game {
                     broadcast(f.display() + " <mut>ist belastet – keine Miete.");
                     then.run();
                 } else if (o.bankrupt) {
+                    then.run();
+                } else if (rules.contains(Rule.NO_JAIL_RENT) && allJailed(o)) {
+                    broadcast(o.display() + " <mut>sitzt im Gefängnis – keine Miete für " + f.display() + "<mut>.");
                     then.run();
                 } else {
                     long rent = rent(f, gp);
@@ -815,7 +835,7 @@ public final class Game {
         closeDecision();
         List<Account> bidders = new ArrayList<>();
         for (Account a : accounts) if (!a.bankrupt && a.anyOnline()) bidders.add(a);
-        if (bidders.size() < 2) {
+        if (bidders.size() < 2 || rules.contains(Rule.NO_AUCTION)) {
             broadcast(f.display() + " <mut>bleibt bei der Bank.");
             then.run();
             return;
@@ -874,7 +894,7 @@ public final class Game {
         switch (f.type()) {
             case PROPERTY -> {
                 int h = houses[f.index()];
-                rent = h == 0 ? f.rents()[0] * (ownsGroup(o, f.group()) ? 2L : 1L) : f.rents()[h];
+                rent = h == 0 ? f.rents()[0] * (ownsGroup(o, f.group()) ? 2L : 1L) : h >= 6 ? skyscraperRent(f) : f.rents()[h];
             }
             case RAILROAD -> rent = 25L << (Math.max(1, countOwned(o, ColorGroup.RAILROAD)) - 1);
             case UTILITY -> rent = 7L * (countOwned(o, ColorGroup.UTILITY) >= 2 ? 10 : 4);
@@ -925,7 +945,7 @@ public final class Game {
     public void repairs(GamePlayer gp, int perHouse, int perHotel, Runnable then) {
         long sum = 0;
         for (int i = 0; i < BoardData.SIZE; i++)
-            if (owner[i] == gp.account) sum += houses[i] >= 5 ? perHotel : (long) houses[i] * perHouse;
+            if (owner[i] == gp.account) sum += houses[i] >= 6 ? perHotel * 2L : houses[i] >= 5 ? perHotel : (long) houses[i] * perHouse;
         if (sum == 0) {
             broadcast(gp.display() + " <mut>hat nichts gebaut – Glück gehabt.");
             then.run();
@@ -995,7 +1015,7 @@ public final class Game {
     private void transfer(Account from, Account to, long amount, boolean toPot) {
         from.money -= amount;
         if (to != null) to.money += amount;
-        else if (toPot && mode == Mode.CHAOS && cfgBool("free-parking-pot", true)) pot += amount;
+        else if (toPot && potActive()) pot += amount;
         updatePot();
     }
 
@@ -1046,7 +1066,7 @@ public final class Game {
         for (int i = 0; i < BoardData.SIZE; i++) {
             if (owner[i] != a) continue;
             Field f = BoardData.get(i);
-            v += (long) houses[i] * f.houseCost() / 2;
+            v += (long) (houses[i] >= 6 ? 7 : houses[i]) * f.houseCost() / 2;
             if (!mortgaged[i]) v += f.mortgage();
         }
         return v;
@@ -1090,11 +1110,13 @@ public final class Game {
             min = Math.min(min, houses[g.index()]);
         }
         int h = houses[f.index()];
-        if (h >= 5) return "Hier steht schon ein Hotel.";
-        if (h > min) return "Baue gleichmäßig – erst die anderen Straßen.";
+        if (h >= 6) return "Hier steht schon ein Wolkenkratzer.";
+        if (h == 5 && mode != Mode.MEGA) return "Hier steht schon ein Hotel.";
+        if (h == 5 && min < 5) return "Erst Hotels auf allen Straßen der Gruppe.";
+        if (h > min && !rules.contains(Rule.FREE_BUILD)) return "Baue gleichmäßig – erst die anderen Straßen.";
         if (h == 4 && hotelsLeft <= 0) return "Die Bank hat keine Hotels mehr.";
         if (h < 4 && housesLeft <= 0) return "Die Bank hat keine Häuser mehr.";
-        if (a.money < houseCost(f)) return "Dafür reicht dein Geld nicht.";
+        if (a.money < buildCost(f)) return "Dafür reicht dein Geld nicht.";
         return null;
     }
 
@@ -1119,18 +1141,18 @@ public final class Game {
     private void doBuild(GamePlayer gp, Field f) {
         Player p = gp.player();
         int i = f.index();
-        gp.account.money -= houseCost(f);
+        gp.account.money -= buildCost(f);
         houses[i]++;
         if (houses[i] == 5) {
             housesLeft += 4;
             hotelsLeft--;
-        } else housesLeft--;
+        } else if (houses[i] < 5) housesLeft--;
         gp.housesBuilt++;
-        ev(gp, houses[i] == 5 ? Ev.HOTEL : Ev.HOUSE, 1);
+        ev(gp, houses[i] >= 6 ? Ev.SKYSCRAPER : houses[i] == 5 ? Ev.HOTEL : Ev.HOUSE, 1);
         view.houses(i, houses[i]);
         if (p != null) p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.4f);
         if (houses[i] >= 5) celebrate(f);
-        broadcast(gp.display() + " <mut>baut " + (houses[i] == 5 ? "ein <bad>Hotel" : "ein <ok>Haus") + " <mut>auf " + f.display() + "<mut>.");
+        broadcast(gp.display() + " <mut>baut " + (houses[i] >= 6 ? "einen <#C084FC>Wolkenkratzer" : houses[i] == 5 ? "ein <bad>Hotel" : "ein <ok>Haus") + " <mut>auf " + f.display() + "<mut>.");
         refreshLabels();
     }
 
@@ -1138,7 +1160,8 @@ public final class Game {
         if (owner[f.index()] != a) return "Das gehört dir nicht.";
         int h = houses[f.index()];
         if (h <= 0) return "Hier steht nichts.";
-        for (Field g : BoardData.group(f.group())) if (houses[g.index()] > h) return "Verkaufe gleichmäßig – erst die anderen Straßen.";
+        if (!rules.contains(Rule.FREE_BUILD))
+            for (Field g : BoardData.group(f.group())) if (houses[g.index()] > h) return "Verkaufe gleichmäßig – erst die anderen Straßen.";
         return null;
     }
 
@@ -1158,13 +1181,27 @@ public final class Game {
 
     private void sellHouse(Account a, int i) {
         Field f = BoardData.get(i);
+        a.money += (houses[i] >= 6 ? f.houseCost() * 2 : f.houseCost()) / 2;
+        dropLevel(i);
+    }
+
+    /** Eine Baustufe abreißen (Vorrat der Bank anpassen) */
+    private void dropLevel(int i) {
         if (houses[i] == 5) {
             hotelsLeft++;
             housesLeft = Math.max(0, housesLeft - 4);
-        } else housesLeft++;
+        } else if (houses[i] < 5) housesLeft++;
         houses[i]--;
-        a.money += f.houseCost() / 2;
         view.houses(i, houses[i]);
+    }
+
+    private long skyscraperRent(Field f) {
+        return Math.round(f.rents()[5] * 1.5 / 10.0) * 10;
+    }
+
+    private boolean allJailed(Account a) {
+        for (GamePlayer m : a.members) if (!m.jailed) return false;
+        return true;
     }
 
     public String canMortgage(Account a, Field f) {
@@ -1381,7 +1418,7 @@ public final class Game {
             if (owner[i] != a) continue;
             Field f = BoardData.get(i);
             if (houses[i] > 0) {
-                long value = (long) (houses[i] >= 5 ? 5 : houses[i]) * f.houseCost() / 2;
+                long value = (long) (houses[i] >= 6 ? 7 : houses[i]) * f.houseCost() / 2;
                 if (creditor != null) creditor.money += value;
                 if (houses[i] >= 5) hotelsLeft++;
                 else housesLeft += houses[i];
@@ -1626,12 +1663,7 @@ public final class Game {
                 for (int i = 0; i < BoardData.SIZE; i++) if (houses[i] > 0) built.add(i);
                 if (!built.isEmpty()) {
                     int i = built.get(r.nextInt(built.size()));
-                    if (houses[i] == 5) {
-                        hotelsLeft++;
-                        housesLeft = Math.max(0, housesLeft - 4);
-                    } else housesLeft++;
-                    houses[i]--;
-                    view.houses(i, houses[i]);
+                    dropLevel(i);
                     broadcast("<bad>Das Erdbeben trifft " + BoardData.get(i).display() + "<bad>!");
                 }
             }
@@ -1836,7 +1868,7 @@ public final class Game {
     }
 
     private void updatePot() {
-        if (mode == Mode.CHAOS && cfgBool("free-parking-pot", true)) view.pot("<ok><bold>Topf</bold>\n<txt>" + Msg.money(pot));
+        if (potActive()) view.pot("<ok><bold>Topf</bold>\n<txt>" + Msg.money(pot));
     }
 
     public void refreshLabels() {
@@ -1848,7 +1880,7 @@ public final class Game {
                 else if (mortgaged[f.index()]) line = f.display() + "\n" + o.display() + " <bad>(belastet)";
                 else {
                     int h = houses[f.index()];
-                    String b = h == 0 ? "" : h >= 5 ? " <bad>🏨" : " <ok>" + "⌂".repeat(h);
+                    String b = h == 0 ? "" : h >= 6 ? " <#C084FC>🏙" : h >= 5 ? " <bad>🏨" : " <ok>" + "⌂".repeat(h);
                     line = f.display() + b + "\n" + o.display() + " <mut>Miete <txt>" + (f.type() == FieldType.UTILITY
                             ? (countOwned(o, ColorGroup.UTILITY) >= 2 ? "10" : "4") + "× Wurf" : Msg.money(baseRent(f)));
                 }

@@ -89,6 +89,31 @@ modes:
     # genau auf Los = doppeltes Gehalt
     double-go: true
 
+  MEGA:
+    start-money: 2500
+    turn-seconds: 50
+    max-minutes: 50
+    start-properties: 0
+
+# ── Hausregeln ─────────────────────────────────────────────
+# Im Wartebereich per Mehrheit abstimmbar: POT, DOUBLE_GO, NO_JAIL_RENT, NO_AUCTION, RICH_START, FREE_BUILD
+rules:
+  # immer aktiv (auf diesem Server)
+  always: []
+
+# ── Eigene Karten (zusätzlich zu den normalen) ─────────────
+# aktion: geld, zahlen, feld (Feldnummer 0–39), zurueck, gefaengnis, freikarte, jeder-zahlt, an-jeden
+cards:
+  ereignis:
+    - {text: 'Du gewinnst das CrafterTeam-Bauevent: <ok>+150</ok>.', aktion: geld, wert: 150}
+    - {text: 'Dein Server-Voting bringt dir <ok>+50</ok> ein.', aktion: geld, wert: 50}
+    - {text: 'Creeper im Vorgarten! Reparatur: <bad>-100</bad>.', aktion: zahlen, wert: 100}
+    - {text: 'Ab in die CrafterTeam-Lobby … äh, auf die <#3B82F6>Schlossallee</#3B82F6>!', aktion: feld, wert: 39}
+  gemeinschaft:
+    - {text: 'Der CrafterTeam-Support bedankt sich – jeder Mitspieler gibt dir <ok>20</ok>.', aktion: jeder-zahlt, wert: 20}
+    - {text: 'Du hast ein Diamantenerz gefunden: <ok>+100</ok>.', aktion: geld, wert: 100}
+    - {text: 'Lag-Steuer für zu viele Redstone-Uhren: <bad>-50</bad>.', aktion: zahlen, wert: 50}
+
 # ── Belohnungen (Netzwerk-Coins & Lobby-XP) ────────────────
 rewards:
   win-coins: 100
