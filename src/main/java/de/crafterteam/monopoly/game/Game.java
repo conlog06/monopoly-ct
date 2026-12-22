@@ -10,6 +10,9 @@ import de.crafterteam.monopoly.gui.Hotbar;
 import de.crafterteam.monopoly.gui.Menus;
 import de.crafterteam.monopoly.minigame.Minigame;
 import de.crafterteam.monopoly.minigame.Minigames;
+import de.crafterteam.monopoly.profile.Cosmetic;
+import de.crafterteam.monopoly.profile.Effects;
+import de.crafterteam.monopoly.profile.Ev;
 import de.crafterteam.monopoly.util.Items;
 import de.crafterteam.monopoly.util.Msg;
 import de.crafterteam.monopoly.util.Sidebar;
@@ -456,7 +459,8 @@ public final class Game {
         int speed = mode == Mode.SPEED && !gp.jailed ? r.nextInt(1, 7) : 0;
         String extra = speed == 0 ? null : speed <= 3 ? "<info>+" + speed : speed <= 5 ? "<acc>Mr. Monopoly" : "<pri>Bus";
         boolean dbl = a == b;
-        view.roll(a, b, extra, () -> afterRoll(gp, a, b, speed, dbl));
+        view.roll(a, b, extra, gp.bot ? org.bukkit.Material.WHITE_CONCRETE
+                : Cosmetic.parse(plugin.profiles().get(gp.id, gp.name).dice, Cosmetic.WEISS).icon, () -> afterRoll(gp, a, b, speed, dbl));
     }
 
     private void afterRoll(GamePlayer gp, int a, int b, int speed, boolean dbl) {
@@ -498,6 +502,7 @@ public final class Game {
         }
         if (dbl) {
             gp.doubles++;
+            ev(gp, Ev.DOUBLE, 1);
             if (gp.doubles >= 3) {
                 broadcast(gp.display() + " <bad>würfelt dreimal Pasch und muss ins Gefängnis!");
                 rolledDouble = false;
@@ -614,6 +619,7 @@ public final class Game {
         if (event == ChaosEvent.BONUS_GO) salary *= 2;
         if (exact && mode == Mode.CHAOS && cfgBool("double-go", true)) salary *= 2;
         gp.account.money += salary;
+        ev(gp, Ev.PASS_GO, 1);
         Player p = gp.player();
         if (p != null) p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.2f);
         broadcast(gp.display() + " <mut>zieht über <ok>Los <mut>und bekommt <ok>" + Msg.money(salary) + "<mut>.");
@@ -633,6 +639,8 @@ public final class Game {
             p.playSound(p.getLocation(), Sound.BLOCK_IRON_DOOR_CLOSE, 1f, 0.8f);
         }
         broadcast(gp.display() + " <bad>wandert ins Gefängnis.");
+        ev(gp, Ev.JAIL, 1);
+        siren(gp);
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -666,7 +674,17 @@ public final class Game {
                     if (p != null) p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1f);
                     charge(gp.account, o, rent, false, () -> {
                         gp.rentPaid += rent;
-                        for (GamePlayer m : o.members) m.rentEarned += rent / Math.max(1, o.members.size());
+                        ev(gp, Ev.RENT_PAID, rent);
+                        for (GamePlayer m : o.members) {
+                            m.rentEarned += rent / Math.max(1, o.members.size());
+                            ev(m, Ev.RENT_EARNED, rent / Math.max(1, o.members.size()));
+                            Player mp = m.player();
+                            if (mp != null) {
+                                mp.playSound(mp.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.8f, 2f);
+                                mp.playSound(mp.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 0.7f);
+                                Msg.bar(mp, "<ok>+" + Msg.money(rent / Math.max(1, o.members.size())) + " Miete von " + gp.display());
+                            }
+                        }
                         then.run();
                     });
                 }
@@ -770,6 +788,7 @@ public final class Game {
         closeDecision();
         gp.account.money -= f.price();
         gp.bought++;
+        ev(gp, Ev.BUY, 1);
         setOwner(f.index(), gp.account);
         broadcast(gp.display() + " <mut>kauft " + f.display() + " <mut>für <txt>" + Msg.money(f.price()) + "<mut>.");
         if (p != null) p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.6f);
@@ -816,10 +835,12 @@ public final class Game {
     void auctionWon(Account a, Field f, long price) {
         a.money -= price;
         setOwner(f.index(), a);
-        for (GamePlayer gp : a.members) if (gp == current() || a.members.size() == 1) {
-            gp.bought++;
-            break;
-        }
+        GamePlayer buyer = a.members.get(0);
+        for (GamePlayer gp : a.members) if (gp == current()) buyer = gp;
+        buyer.bought++;
+        ev(buyer, Ev.BUY, 1);
+        ev(buyer, Ev.AUCTION_WIN, 1);
+        view.world().playSound(view.spawn(), Sound.BLOCK_ANVIL_LAND, 0.6f, 1.4f);
         broadcast(a.display() + " <mut>ersteigert " + f.display() + " <mut>für <txt>" + Msg.money(price) + "<mut>.");
     }
 
@@ -1105,8 +1126,10 @@ public final class Game {
             hotelsLeft--;
         } else housesLeft--;
         gp.housesBuilt++;
+        ev(gp, houses[i] == 5 ? Ev.HOTEL : Ev.HOUSE, 1);
         view.houses(i, houses[i]);
         if (p != null) p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.4f);
+        if (houses[i] >= 5) celebrate(f);
         broadcast(gp.display() + " <mut>baut " + (houses[i] == 5 ? "ein <bad>Hotel" : "ein <ok>Haus") + " <mut>auf " + f.display() + "<mut>.");
         refreshLabels();
     }
@@ -1321,6 +1344,9 @@ public final class Game {
     }
 
     private void execute(Trade t) {
+        GamePlayer c = current();
+        if (c != null && c.account == t.from) ev(c, Ev.TRADE, 1);
+        for (GamePlayer m : t.to.members) ev(m, Ev.TRADE, 1);
         t.from.money += t.takeMoney - t.giveMoney;
         t.to.money += t.giveMoney - t.takeMoney;
         for (int i : t.give) setOwner(i, t.to);
@@ -1340,6 +1366,7 @@ public final class Game {
     private void bankrupt(Account a, Account creditor) {
         if (a.bankrupt) return;
         a.bankrupt = true;
+        for (GamePlayer m : a.members) ev(m, Ev.BANKRUPT, 1);
         bankruptCount++;
         int alive = 0;
         for (Account o : accounts) if (!o.bankrupt) alive++;
@@ -1451,12 +1478,40 @@ public final class Game {
                 Msg.title(p, winner == null ? "<mut>Spielende" : winner.display(), winner == null ? "" : "<txt>gewinnt die Partie", 80);
             }
         }
+        for (GamePlayer gp : order) {
+            plugin.progress().check(this, gp);
+            ev(gp, Ev.GAME, 1);
+            if (winner != null && gp.account == winner) ev(gp, Ev.WIN, 1);
+        }
         if (winner != null) for (GamePlayer gp : winner.members) {
             Location l = view.tokenLocation(gp.id);
-            if (l != null) firework(l, gp.account.color.color);
+            Cosmetic fx = gp.bot ? Cosmetic.FEUERWERK : Cosmetic.parse(plugin.profiles().get(gp.id, gp.name).effect, Cosmetic.FEUERWERK);
+            if (l != null) Effects.win(plugin, l, fx, gp.account.color.color);
         }
         view.status(winner == null ? "<mut>Spielende" : "<acc><bold>🏆 " + winner.display() + "</bold>\n<txt>gewinnt!");
         arena.finished(this, winner, worth);
+    }
+
+    private void ev(GamePlayer gp, Ev e, long n) {
+        plugin.progress().event(this, gp, e, n);
+    }
+
+    /** Polizeisirene beim Gang ins Gefängnis */
+    private void siren(GamePlayer gp) {
+        Location l = view.tokenLocation(gp.id);
+        if (l == null) return;
+        for (int k = 0; k < 6; k++) {
+            float pitch = k % 2 == 0 ? 1.8f : 1.2f;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> view.world().playSound(l, Sound.BLOCK_NOTE_BLOCK_PLING, 1.2f, pitch), k * 5L);
+        }
+    }
+
+    /** Hotel/Wolkenkratzer: Feuerwerk + Applaus */
+    private void celebrate(Field f) {
+        Location l = view.fieldCenter(f.index(), 2);
+        firework(l, Color.RED);
+        view.world().playSound(l, Sound.ENTITY_PLAYER_LEVELUP, 1.2f, 1f);
+        view.world().playSound(l, Sound.ENTITY_VILLAGER_CELEBRATE, 1.2f, 1f);
     }
 
     private void firework(Location l, Color c) {
@@ -1634,6 +1689,7 @@ public final class Game {
             gp.account.money += amount;
             if (k == 0) {
                 gp.minigamesWon++;
+            ev(gp, Ev.MINIGAME_WIN, 1);
                 Player p = gp.player();
                 if (p != null) {
                     Msg.title(p, "<acc><bold>Gewonnen!", "<ok>+" + Msg.money(amount), 50);

@@ -104,7 +104,7 @@ public final class TabList implements Listener {
         }
         Component name = Component.text(p.getName(), nameColor);
         if (strike) name = name.decorate(TextDecoration.STRIKETHROUGH);
-        Component full = marker.append(rank.prefixComponent()).append(name).append(plugin.ranks().suffix(p)).append(money);
+        Component full = marker.append(rank.prefixComponent()).append(name).append(plugin.ranks().suffix(p)).append(plugin.progress().title(p)).append(money);
         if (!full.equals(p.playerListName())) p.playerListName(full);
         int order = group + (999 - Math.max(0, Math.min(999, rank.priority())));
         Integer before = lastOrder.put(p.getUniqueId(), order);

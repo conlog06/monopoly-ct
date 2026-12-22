@@ -24,6 +24,8 @@ public final class GamePlayer {
     // Statistik dieser Runde
     public int bought, housesBuilt, minigamesWon;
     public long rentPaid, rentEarned;
+    /** Zähler dieser Partie (Erfolge wie „3 Hotels in einer Partie“) */
+    public final java.util.Map<de.crafterteam.monopoly.profile.Ev, Long> session = new java.util.EnumMap<>(de.crafterteam.monopoly.profile.Ev.class);
 
     /** Computergegner (kein echter Spieler) */
     public final boolean bot;

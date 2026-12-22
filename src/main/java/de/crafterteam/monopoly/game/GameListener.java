@@ -69,6 +69,7 @@ public final class GameListener implements Listener {
         Player p = e.getPlayer();
         e.joinMessage(null);
         plugin.db().onJoin(p);
+        plugin.profiles().load(p);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
             plugin.arenas().onJoin(p);
@@ -82,6 +83,7 @@ public final class GameListener implements Listener {
         e.quitMessage(null);
         plugin.arenas().onQuit(p);
         plugin.db().onQuit(p);
+        plugin.profiles().unload(p);
         plugin.bungee().forget(p.getUniqueId());
         leaveConfirm.remove(p.getUniqueId());
     }
@@ -113,6 +115,7 @@ public final class GameListener implements Listener {
             case "solo" -> a.solo(p);
             case "botvote" -> a.toggleBotVote(p);
             case "rules" -> Menus.rules(p);
+            case "profile" -> de.crafterteam.monopoly.gui.ProfileMenus.profile(p);
             case "leave" -> leave(p, a, g);
             case "roll" -> {
                 if (g != null) {
@@ -326,7 +329,8 @@ public final class GameListener implements Listener {
         Game g = own == null ? null : own.game();
         GamePlayer gp = g == null ? null : g.player(source.getUniqueId());
         String marker = g == null ? "" : gp == null ? "<dim>👁 " : gp.account.bankrupt ? "<bad>✖ " : gp.account.color.tag() + "● ";
-        e.renderer((src, display, message, viewer) -> Msg.mm(marker).append(prefix).append(name).append(suffix)
+        Component title = plugin.progress().title(source);
+        e.renderer((src, display, message, viewer) -> Msg.mm(marker).append(prefix).append(name).append(suffix).append(title)
                 .append(Msg.mm("<dim> » <txt>")).append(message));
     }
 }

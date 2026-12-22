@@ -7,6 +7,8 @@ import de.crafterteam.monopoly.bridge.NetworkDb;
 import de.crafterteam.monopoly.command.MonopolyCommand;
 import de.crafterteam.monopoly.game.ArenaManager;
 import de.crafterteam.monopoly.game.GameListener;
+import de.crafterteam.monopoly.profile.Profiles;
+import de.crafterteam.monopoly.profile.Progress;
 import de.crafterteam.monopoly.rank.Ranks;
 import de.crafterteam.monopoly.rank.TabList;
 import de.crafterteam.monopoly.stats.Rewards;
@@ -28,6 +30,8 @@ public final class Monopoly extends JavaPlugin {
     private ArenaManager arenas;
     private Ranks ranks;
     private TabList tab;
+    private Profiles profiles;
+    private Progress progress;
 
     @Override
     public void onEnable() {
@@ -43,6 +47,8 @@ public final class Monopoly extends JavaPlugin {
         arenas = new ArenaManager(this);
         ranks = new Ranks(this);
         tab = new TabList(this);
+        profiles = new Profiles(this);
+        progress = new Progress(this);
 
         db.start();
         bungee.start();
@@ -50,6 +56,8 @@ public final class Monopoly extends JavaPlugin {
         arenas.start();
         ranks.start();
         tab.start();
+        profiles.start();
+        progress.start();
 
         getServer().getPluginManager().registerEvents(new GameListener(this), this);
         getServer().getPluginManager().registerEvents(tab, this);
@@ -62,13 +70,18 @@ public final class Monopoly extends JavaPlugin {
         // LobbySystem erst nach dessen Start ansprechen
         getServer().getScheduler().runTaskLater(this, lobby::init, 40L);
         // Spieler, die bei /reload schon online sind
-        getServer().getScheduler().runTaskLater(this, () -> getServer().getOnlinePlayers().forEach(arenas::onJoin), 20L);
+        getServer().getScheduler().runTaskLater(this, () -> getServer().getOnlinePlayers().forEach(p -> {
+            profiles.load(p);
+            arenas.onJoin(p);
+        }), 20L);
         getLogger().info("Monopoly " + getPluginMeta().getVersion() + " aktiv.");
     }
 
     @Override
     public void onDisable() {
         if (arenas != null) arenas.shutdown();
+        if (progress != null) progress.flush();
+        if (profiles != null) profiles.saveAll();
         if (stats != null) stats.flush();
         if (db != null) db.stop();
     }
@@ -104,6 +117,14 @@ public final class Monopoly extends JavaPlugin {
 
     public Ranks ranks() {
         return ranks;
+    }
+
+    public Profiles profiles() {
+        return profiles;
+    }
+
+    public Progress progress() {
+        return progress;
     }
 
     public TabList tab() {

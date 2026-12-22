@@ -56,6 +56,21 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                 a.leave(p, false);
                 if (!plugin.bungee().toLobby(p)) plugin.arenas().afterRound(p);
             }
+            case "profil", "profile" -> {
+                if (p != null) de.crafterteam.monopoly.gui.ProfileMenus.profile(p);
+            }
+            case "shop" -> {
+                if (p != null) de.crafterteam.monopoly.gui.ProfileMenus.shop(p, 0);
+            }
+            case "aufgaben", "quests" -> {
+                if (p != null) de.crafterteam.monopoly.gui.ProfileMenus.quests(p);
+            }
+            case "erfolge", "titel" -> {
+                if (p != null) {
+                    if (sub.equals("titel")) de.crafterteam.monopoly.gui.ProfileMenus.titles(p);
+                    else de.crafterteam.monopoly.gui.ProfileMenus.achievements(p);
+                }
+            }
             case "list" -> {
                 Msg.send(s, "<acc><bold>Bretter");
                 for (Arena a : plugin.arenas().all())
@@ -179,6 +194,9 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                 help(s, "list", "Alle Bretter");
                 help(s, "stats [Spieler]", "Statistiken");
                 help(s, "top [Statistik]", "Bestenliste");
+                help(s, "profil", "Erfolge, Titel, Aufgaben, Shop");
+                help(s, "shop", "Coin-Shop");
+                help(s, "aufgaben", "Wochenaufgaben");
                 if (s.hasPermission("monopoly.vipstart")) help(s, "start [Brett]", "Countdown auf 10 s");
                 if (admin) {
                     help(s, "stop <Brett>", "Partie abbrechen");
@@ -223,7 +241,7 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command cmd, @NotNull String label, String @NotNull [] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top", "profil", "shop", "aufgaben", "erfolge", "titel"));
             if (s.hasPermission("monopoly.vipstart")) subs.add("start");
             if (s.hasPermission("monopoly.admin")) subs.addAll(List.of("stop", "mode", "bots", "rebuild", "reload", "tp", "info"));
             for (String x : subs) if (x.startsWith(args[0].toLowerCase(Locale.ROOT))) out.add(x);

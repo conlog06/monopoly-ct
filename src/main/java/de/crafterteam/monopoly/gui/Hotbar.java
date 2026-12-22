@@ -36,6 +36,7 @@ public final class Hotbar {
         } else if (a.adminBots() != null && a.adminBots() > 0)
             inv.setItem(3, Items.make(Material.COMMAND_BLOCK, null, "<ok>Bots aktiv", "<mut>Ein Admin hat Bots für dieses Brett eingeschaltet"));
         inv.setItem(4, Items.make(Material.BOOK, "rules", "<txt><bold>Spielregeln"));
+        inv.setItem(6, Items.make(Material.PLAYER_HEAD, "profile", "<acc><bold>Profil", "<mut>Erfolge, Titel, Aufgaben, Shop"));
         inv.setItem(8, Items.make(Material.RED_BED, "leave", "<bad><bold>Zur Lobby"));
         inv.setHeldItemSlot(0);
     }
@@ -66,6 +67,7 @@ public final class Hotbar {
         if (g.hasPending(p))
             inv.setItem(3, Items.glow(Items.make(Material.WRITABLE_BOOK, "decide", "<acc><bold>Entscheidung", "<mut>Menü wieder öffnen"), true));
         inv.setItem(4, Items.make(Material.FILLED_MAP, "board", "<acc><bold>Brett-Übersicht"));
+        inv.setItem(5, Items.make(Material.PLAYER_HEAD, "profile", "<acc><bold>Profil", "<mut>Erfolge, Titel, Aufgaben"));
         inv.setItem(6, Items.make(Material.ENDER_PEARL, "tp", "<info><bold>Zu meiner Figur"));
         inv.setItem(7, canEnd ? Items.glow(Items.make(Material.LIME_CONCRETE, "end", "<ok><bold>Zug beenden"), true)
                 : Items.make(Material.GRAY_CONCRETE, "end", "<dim>Zug beenden"));

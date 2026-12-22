@@ -123,6 +123,19 @@ public final class Stats {
         dirty = true;
     }
 
+    public long localWallet(UUID id) {
+        return local.getLong("players." + id + ".wallet", 0);
+    }
+
+    public boolean spendLocalWallet(UUID id, long amount) {
+        String key = "players." + id + ".wallet";
+        long have = local.getLong(key, 0);
+        if (have < amount) return false;
+        local.set(key, have - amount);
+        dirty = true;
+        return true;
+    }
+
     /** Stats eines Spielers per Name (Callback im Hauptthread, null = keine) */
     public void get(String name, Consumer<Entry> done) {
         if (plugin.db().enabled()) {

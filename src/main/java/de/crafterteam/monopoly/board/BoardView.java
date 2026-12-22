@@ -410,9 +410,10 @@ public final class BoardView {
     }
 
     /** Würfel-Animation; danach steht das Ergebnis über den Würfeln */
-    public void roll(int a, int b, String extra, Runnable done) {
+    public void roll(int a, int b, String extra, Material color, Runnable done) {
         Location c = centerLoc();
         float size = dieSize();
+        for (BlockDisplay d : new BlockDisplay[]{dieA, dieB}) if (d != null && d.isValid()) d.setBlock(color.createBlockData());
         world.playSound(c, Sound.BLOCK_BAMBOO_WOOD_HIT, 1f, 0.8f);
         new BukkitRunnable() {
             int t = 0;

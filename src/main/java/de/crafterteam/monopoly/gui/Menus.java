@@ -137,7 +137,10 @@ public final class Menus {
         g.fill();
         int slot = 9;
         Token mine = a.token(p);
+        var prof = de.crafterteam.monopoly.Monopoly.getPlugin(de.crafterteam.monopoly.Monopoly.class).profiles().get(p);
         for (Token t : Token.values()) {
+            if (slot >= 27) break;
+            if (t.price > 0 && !prof.owned.contains("token:" + t.name())) continue;
             boolean taken = t.unique() && a.tokenTaken(t, p);
             ItemStack it = t == Token.KOPF ? Items.head(p, null, "<txt>" + t.label, List.of()) : Items.make(t.item, null, "<txt>" + t.label);
             List<String> lore = new ArrayList<>();

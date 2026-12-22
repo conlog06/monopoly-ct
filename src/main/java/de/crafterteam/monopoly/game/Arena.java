@@ -264,6 +264,7 @@ public final class Arena {
 
     public boolean token(Player p, Token t) {
         if (!state.joinable() || (t.unique() && tokenTaken(t, p))) return false;
+        if (t.price > 0 && !plugin.profiles().get(p).owned.contains("token:" + t.name())) return false;
         tokens.put(p.getUniqueId(), t);
         return true;
     }
@@ -370,7 +371,7 @@ public final class Arena {
         List<String> names = plugin.getConfig().getStringList("bots.names");
         if (names.isEmpty()) names = List.of("Anton", "Berta", "Carl", "Dora", "Emil", "Frieda");
         List<Token> free = new ArrayList<>();
-        for (Token t : Token.values()) if (t.unique() && !used.contains(t)) free.add(t);
+        for (Token t : Token.values()) if (t.unique() && t.price == 0 && !used.contains(t)) free.add(t);
         java.util.Collections.shuffle(free);
         List<GamePlayer> l = new ArrayList<>();
         for (int k = 0; k < count; k++) {
