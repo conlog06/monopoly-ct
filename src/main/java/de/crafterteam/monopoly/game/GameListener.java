@@ -260,7 +260,7 @@ public final class GameListener implements Listener {
             return;
         }
         // Grenze: nicht vom Brett weg (seitlich und nach oben)
-        if (here != null && to.getWorld().equals(here.view().world())) {
+        if (here != null && to.getWorld().equals(here.view().world()) && p.getGameMode() != GameMode.SPECTATOR) {
             int[] bd = here.view().layout().bounds();
             int m = plugin.getConfig().getInt("border.margin", 6);
             int maxY = floor + plugin.getConfig().getInt("border.height", 40);
@@ -281,7 +281,7 @@ public final class GameListener implements Listener {
                 return;
             }
         }
-        if (e.getFrom().getBlockX() == to.getBlockX() && e.getFrom().getBlockZ() == to.getBlockZ()) return;
+        if (e.getFrom().getBlockX() == to.getBlockX() && e.getFrom().getBlockY() == to.getBlockY() && e.getFrom().getBlockZ() == to.getBlockZ()) return;
         Arena a = plugin.arenas().arena(p);
         if (a == null || a.game() == null) return;
         Minigame m = a.game().minigame();

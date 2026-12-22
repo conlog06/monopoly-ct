@@ -15,6 +15,21 @@ Begehbares 37×37-Brett mit hüpfenden Figuren, Häusern und Hotels als Display-
 - **Minigames (Chaos)**: Reaktion, Kopfrechnen, Feld-Sprint (echt übers Brett rennen), Klick-Marathon, Geheimzahl.
 - **Reconnect**: Wer die Verbindung verliert, kann zurückkommen – bis dahin laufen seine Züge automatisch.
 
+## Extras
+
+- **Erfolge & Titel**: 17 Erfolge (z. B. Schlossallee-Baron, Hotelkönig, Pleitegeier) mit Coins; freigeschaltete Titel erscheinen im Chat und in der Tab-Liste (`/mono profil`)
+- **Wochenaufgaben**: jeden Montag 3 neue Aufgaben mit Coin-Belohnung (`/mono aufgaben`)
+- **Coin-Shop**: Figuren, Würfelfarben und Sieges-Effekte für Netzwerk-Coins (`/mono shop`)
+- **Hausregeln** per Abstimmung: Frei-Parken-Topf, doppeltes Los, keine Miete aus dem Knast, keine Auktionen, reicher Start, freies Bauen
+- **Modus Mega**: Speed-Würfel, mehr Startgeld, Wolkenkratzer nach dem Hotel
+- **Eigene Karten** und **Quiz-Fragen** in der `config.yml`
+- **Minigames** (Chaos): Reaktion, Kopfrechnen, Feld-Sprint, Klick-Marathon, Geheimzahl, Spleef, Quiz
+- **Spielstand**: wird beim Server-Stopp gespeichert und danach fortgesetzt; `/mono pause` per Mehrheit
+- **Private Runden**: `/mono private` → Code für Freunde (`/mono join <Code>`)
+- **Bestenlisten-Hologramme** im Wartebereich (gesamt + diese Woche)
+- **Kamera folgt Figur** (Profil-Einstellung), Häuser mit Dach, Sounds für Miete, Gefängnis und Hotels
+- **Bots** nur Solo, per Abstimmung oder per Admin
+
 ## Maps
 
 Pro Arena wird ein Brett aus `boards` in der `config.yml` genutzt:
