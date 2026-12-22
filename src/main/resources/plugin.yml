@@ -15,6 +15,9 @@ permissions:
   monopoly.admin:
     description: Runden erzwingen, Bretter neu bauen, Config neu laden
     default: op
+  monopoly.private:
+    description: Private Runden mit Code erstellen
+    default: true
   monopoly.vipstart:
     description: VIP-Start – Countdown im Wartebereich auf 10 Sekunden
     default: op

@@ -141,7 +141,7 @@ public final class NetworkDb {
     private void publishLobbies() {
         List<Object[]> rows = new ArrayList<>();
         for (Arena a : plugin.arenas().all())
-            rows.add(new Object[]{a.id(), a.mapName(), a.state().network, a.playerCount(), a.maxPlayers()});
+            rows.add(new Object[]{a.id(), a.mapName(), a.networkState(), a.playerCount(), a.maxPlayers()});
         String srv = serverName, game = game();
         long now = System.currentTimeMillis();
         StringBuilder sig = new StringBuilder(srv);

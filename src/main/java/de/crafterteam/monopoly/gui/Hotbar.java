@@ -19,6 +19,13 @@ public final class Hotbar {
         PlayerInventory inv = p.getInventory();
         inv.clear();
         Mode fixed = a.fixedMode();
+        if (a.hasSave()) {
+            inv.setItem(0, Items.glow(Items.make(Material.CLOCK, "resume", "<ok><bold>Partie fortsetzen", "<mut>Startet, wenn mindestens die Hälfte da ist",
+                    "<dim>Fehlende Spieler werden automatisch gespielt"), true));
+            inv.setItem(8, Items.make(Material.RED_BED, "leave", "<bad><bold>Zur Lobby"));
+            return;
+        }
+        if (a.isHost(p)) inv.setItem(7, Items.glow(Items.make(Material.LIME_CONCRETE, "hoststart", "<ok><bold>Runde starten", "<mut>Private Runde: Start in 10 Sekunden"), true));
         if (fixed == null) inv.setItem(0, Items.make(Material.NETHER_STAR, "vote", "<acc><bold>Modus wählen", "<mut>Klassisch, Speed, Teams oder Chaos"));
         else inv.setItem(0, Items.make(fixed.icon, null, "<mut>Modus: " + fixed.display()));
         inv.setItem(1, Items.make(Material.ARMOR_STAND, "token", "<pri><bold>Spielfigur wählen", "<mut>Deine Figur auf dem Brett"));

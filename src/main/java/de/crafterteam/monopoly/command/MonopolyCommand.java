@@ -34,9 +34,59 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
         switch (sub) {
             case "join" -> {
                 if (p == null) return true;
+                if (args.length > 1 && !args[1].matches("\\d+")) {
+                    Arena a = plugin.arenas().byCode(args[1]);
+                    if (a == null) {
+                        Msg.send(s, "<bad>Keine private Runde mit dem Code <txt>" + Msg.esc(args[1]) + "<bad>.");
+                        return true;
+                    }
+                    Arena cur = plugin.arenas().arena(p);
+                    if (cur != null && cur != a) cur.leave(p, false);
+                    if (!a.join(p, true)) Msg.send(s, "<bad>Die Runde ist voll oder läuft schon.");
+                    return true;
+                }
                 Arena a = args.length > 1 ? arena(s, args[1]) : null;
                 if (args.length > 1 && a == null) return true;
                 plugin.arenas().join(p, a);
+            }
+            case "private", "privat" -> {
+                if (p == null) return true;
+                if (!p.hasPermission("monopoly.private")) return noPerm(s);
+                Arena a = plugin.arenas().makePrivate(p);
+                if (a == null) Msg.send(s, "<bad>Gerade ist kein Brett frei.");
+                else Msg.send(s, "<ok>Private Runde auf Brett " + a.id() + "! Code: <acc><bold>" + a.privateCode()
+                        + "</bold> <mut>– Freunde treten mit <txt>/mono join " + a.privateCode() + " <mut>bei. Du startest mit dem grünen Item.");
+            }
+            case "pause" -> {
+                if (args.length > 1 && admin) {
+                    Arena a = arena(s, args[1]);
+                    if (a == null) return true;
+                    if (a.game() == null) Msg.send(s, "<bad>Dort läuft keine Partie.");
+                    else {
+                        a.pause("Admin");
+                        Msg.send(s, "<ok>Brett " + a.id() + " pausiert und gespeichert.");
+                    }
+                    return true;
+                }
+                if (p == null) return true;
+                Arena a = plugin.arenas().arena(p);
+                if (a == null || a.game() == null) Msg.send(s, "<mut>Du bist in keiner laufenden Partie.");
+                else a.togglePause(p);
+            }
+            case "resume", "fortsetzen" -> {
+                if (!admin) return noPerm(s);
+                if (args.length < 2) return usage(s, "resume <Brett>");
+                Arena a = arena(s, args[1]);
+                if (a == null) return true;
+                Msg.send(s, a.resumeNow(true) ? "<ok>Fortsetzung startet." : "<bad>Kein Spielstand oder niemand im Wartebereich.");
+            }
+            case "discard" -> {
+                if (!admin) return noPerm(s);
+                if (args.length < 2) return usage(s, "discard <Brett>");
+                Arena a = arena(s, args[1]);
+                if (a == null) return true;
+                a.discardSave();
+                Msg.send(s, "<ok>Spielstand von Brett " + a.id() + " gelöscht.");
             }
             case "spectate", "zuschauen" -> {
                 if (p == null || args.length < 2) return true;
@@ -188,7 +238,9 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
             }
             default -> {
                 Msg.send(s, "<acc><bold>Monopoly</bold> <mut>– Befehle");
-                help(s, "join [Brett]", "Einem Brett beitreten");
+                help(s, "join [Brett|Code]", "Einem Brett / einer privaten Runde beitreten");
+                help(s, "private", "Private Runde mit Code erstellen");
+                help(s, "pause", "Pause abstimmen (Spielstand wird gespeichert)");
                 help(s, "leave", "Spiel verlassen");
                 help(s, "spectate <Brett>", "Zuschauen");
                 help(s, "list", "Alle Bretter");
@@ -202,6 +254,9 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                     help(s, "stop <Brett>", "Partie abbrechen");
                     help(s, "mode <Brett> <Modus|VOTE>", "Festen Modus setzen");
                     help(s, "bots <Brett> <an [n]|aus|auto>", "Bots für ein Brett steuern");
+                    help(s, "pause <Brett>", "Partie sofort pausieren & speichern");
+                    help(s, "resume <Brett>", "Pausierte Partie sofort fortsetzen");
+                    help(s, "discard <Brett>", "Gespeicherten Spielstand löschen");
                     help(s, "rebuild", "Bretter neu bauen");
                     help(s, "reload", "Config neu laden");
                     help(s, "tp [Brett]", "Zum Brett teleportieren");
@@ -241,14 +296,14 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command cmd, @NotNull String label, String @NotNull [] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top", "profil", "shop", "aufgaben", "erfolge", "titel"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top", "profil", "shop", "aufgaben", "erfolge", "titel", "private", "pause"));
             if (s.hasPermission("monopoly.vipstart")) subs.add("start");
-            if (s.hasPermission("monopoly.admin")) subs.addAll(List.of("stop", "mode", "bots", "rebuild", "reload", "tp", "info"));
+            if (s.hasPermission("monopoly.admin")) subs.addAll(List.of("stop", "mode", "bots", "resume", "discard", "rebuild", "reload", "tp", "info"));
             for (String x : subs) if (x.startsWith(args[0].toLowerCase(Locale.ROOT))) out.add(x);
         } else if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (sub.equals("top")) for (Stats.Stat st : Stats.Stat.values()) out.add(st.column);
-            else if (List.of("join", "spectate", "start", "stop", "mode", "bots", "tp").contains(sub))
+            else if (List.of("join", "spectate", "start", "stop", "mode", "bots", "tp", "pause", "resume", "discard").contains(sub))
                 for (Arena a : plugin.arenas().all()) out.add(String.valueOf(a.id()));
         } else if (args.length == 3 && args[0].equalsIgnoreCase("bots")) {
             out.addAll(List.of("an", "aus", "auto"));

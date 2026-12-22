@@ -326,6 +326,157 @@ public final class Game {
         }, 40L);
     }
 
+    // ══════════════════════════════════════════════════════════════
+    //  Speichern & Fortsetzen
+    // ══════════════════════════════════════════════════════════════
+
+    /** Spielstand (zu Beginn des aktuellen Zugs) */
+    public org.bukkit.configuration.file.YamlConfiguration snapshot() {
+        var y = new org.bukkit.configuration.file.YamlConfiguration();
+        y.set("mode", mode.name());
+        y.set("round", round);
+        y.set("turn", Math.max(0, turn));
+        y.set("pot", pot);
+        y.set("houses-left", housesLeft);
+        y.set("hotels-left", hotelsLeft);
+        y.set("elapsed", System.currentTimeMillis() - startedAt);
+        y.set("bankrupt-count", bankruptCount);
+        List<String> rl = new ArrayList<>();
+        for (Rule r : rules) rl.add(r.name());
+        y.set("rules", rl);
+        for (Account a : accounts) {
+            String k = "accounts." + a.id + ".";
+            y.set(k + "color", a.color.name());
+            y.set(k + "name", a.name);
+            y.set(k + "money", a.money);
+            y.set(k + "jail-cards", a.jailCards);
+            y.set(k + "bankrupt", a.bankrupt);
+            y.set(k + "place", a.place);
+        }
+        for (int i = 0; i < order.size(); i++) {
+            GamePlayer gp = order.get(i);
+            String k = "players." + i + ".";
+            y.set(k + "uuid", gp.id.toString());
+            y.set(k + "name", gp.name);
+            y.set(k + "token", gp.token.name());
+            y.set(k + "slot", gp.slot);
+            y.set(k + "bot", gp.bot);
+            y.set(k + "account", gp.account.id);
+            y.set(k + "position", gp.position);
+            y.set(k + "jailed", gp.jailed);
+            y.set(k + "jail-turns", gp.jailTurns);
+            y.set(k + "bought", gp.bought);
+            y.set(k + "houses", gp.housesBuilt);
+            y.set(k + "minigames", gp.minigamesWon);
+            y.set(k + "rent-paid", gp.rentPaid);
+            y.set(k + "rent-earned", gp.rentEarned);
+        }
+        List<Integer> own = new ArrayList<>(), hs = new ArrayList<>();
+        List<Boolean> mort = new ArrayList<>();
+        for (int i = 0; i < BoardData.SIZE; i++) {
+            own.add(owner[i] == null ? -1 : owner[i].id);
+            hs.add(houses[i]);
+            mort.add(mortgaged[i]);
+        }
+        y.set("owner", own);
+        y.set("houses", hs);
+        y.set("mortgaged", mort);
+        return y;
+    }
+
+    /** Partie aus einem Spielstand erzeugen (null bei Fehler) */
+    public static Game restore(Monopoly plugin, Arena arena, org.bukkit.configuration.file.YamlConfiguration y) {
+        Mode mode = Mode.parse(y.getString("mode"));
+        if (mode == null) return null;
+        java.util.Set<Rule> rules = java.util.EnumSet.noneOf(Rule.class);
+        for (String r : y.getStringList("rules")) {
+            try {
+                rules.add(Rule.valueOf(r));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        Game g = new Game(plugin, arena, mode, List.of(), Map.of(), rules);
+        Map<Integer, Account> acc = new HashMap<>();
+        var as = y.getConfigurationSection("accounts");
+        var ps = y.getConfigurationSection("players");
+        if (as == null || ps == null) return null;
+        for (String k : as.getKeys(false)) {
+            var c = as.getConfigurationSection(k);
+            if (c == null) continue;
+            PlayerColor color;
+            try {
+                color = PlayerColor.valueOf(c.getString("color", "RED"));
+            } catch (IllegalArgumentException e) {
+                color = PlayerColor.RED;
+            }
+            Account a = new Account(Integer.parseInt(k), color, c.getString("name", "?"), c.getLong("money"));
+            a.jailCards = c.getInt("jail-cards");
+            a.bankrupt = c.getBoolean("bankrupt");
+            a.place = c.getInt("place");
+            acc.put(a.id, a);
+            g.accounts.add(a);
+        }
+        for (int i = 0; ps.contains(String.valueOf(i)); i++) {
+            var c = ps.getConfigurationSection(String.valueOf(i));
+            if (c == null) break;
+            Token t;
+            try {
+                t = Token.valueOf(c.getString("token", "KOPF"));
+            } catch (IllegalArgumentException e) {
+                t = Token.KOPF;
+            }
+            GamePlayer gp = new GamePlayer(UUID.fromString(c.getString("uuid")), c.getString("name", "?"), t, c.getInt("slot"), c.getBoolean("bot"));
+            gp.account = acc.get(c.getInt("account"));
+            if (gp.account == null) return null;
+            gp.account.members.add(gp);
+            gp.position = c.getInt("position");
+            gp.jailed = c.getBoolean("jailed");
+            gp.jailTurns = c.getInt("jail-turns");
+            gp.bought = c.getInt("bought");
+            gp.housesBuilt = c.getInt("houses");
+            gp.minigamesWon = c.getInt("minigames");
+            gp.rentPaid = c.getLong("rent-paid");
+            gp.rentEarned = c.getLong("rent-earned");
+            g.order.add(gp);
+            g.byId.put(gp.id, gp);
+        }
+        List<Integer> own = y.getIntegerList("owner"), hs = y.getIntegerList("houses");
+        List<Boolean> mort = y.getBooleanList("mortgaged");
+        for (int i = 0; i < BoardData.SIZE; i++) {
+            g.owner[i] = i < own.size() ? acc.get(own.get(i)) : null;
+            g.houses[i] = i < hs.size() ? hs.get(i) : 0;
+            g.mortgaged[i] = i < mort.size() && mort.get(i);
+        }
+        g.round = Math.max(1, y.getInt("round", 1));
+        g.turn = Math.min(Math.max(0, y.getInt("turn")), Math.max(0, g.order.size() - 1));
+        g.pot = y.getLong("pot");
+        g.housesLeft = y.getInt("houses-left", 32);
+        g.hotelsLeft = y.getInt("hotels-left", 12);
+        g.bankruptCount = y.getInt("bankrupt-count");
+        g.startedAt = System.currentTimeMillis() - y.getLong("elapsed");
+        return g.order.size() < 2 ? null : g;
+    }
+
+    /** Fortgesetzte Partie starten (statt start()) */
+    public void resume() {
+        for (GamePlayer gp : order) {
+            if (!gp.account.bankrupt) view.token(gp.id, tokenItem(gp), gp.account.color.color, gp.position, gp.slot, gp.jailed);
+            Player p = gp.player();
+            if (p != null && arena.contains(p)) {
+                p.showBossBar(bar);
+                p.teleport(view.spawn());
+            } else if (!gp.bot) gp.offlineSince = System.currentTimeMillis();
+        }
+        for (int i = 0; i < BoardData.SIZE; i++) {
+            if (owner[i] != null) view.owner(i, owner[i].color.wool);
+            if (houses[i] > 0) view.houses(i, houses[i]);
+        }
+        refreshLabels();
+        broadcast("<ok>Die Partie wird fortgesetzt! <mut>Modus " + mode.display() + " <dim>| <mut>Runde <txt>" + round);
+        ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        Bukkit.getScheduler().runTaskLater(plugin, this::beginTurn, 40L);
+    }
+
     public ItemStack tokenItem(GamePlayer gp) {
         if (gp.token == Token.KOPF && !gp.bot) return Items.head(Bukkit.getOfflinePlayer(gp.id), null, gp.name, List.of());
         return new ItemStack(gp.token.item);

@@ -117,6 +117,12 @@ public final class GameListener implements Listener {
             case "rules" -> Menus.rules(p);
             case "profile" -> de.crafterteam.monopoly.gui.ProfileMenus.profile(p);
             case "houserules" -> Menus.houseRules(p, a);
+            case "resume" -> {
+                if (!a.resumeNow(false)) Msg.send(p, "<mut>Noch zu wenige Spieler der Partie da.");
+            }
+            case "hoststart" -> {
+                if (a.isHost(p) && !a.quickStart()) Msg.send(p, "<bad>Zu wenige Spieler.");
+            }
             case "leave" -> leave(p, a, g);
             case "roll" -> {
                 if (g != null) {

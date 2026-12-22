@@ -110,6 +110,7 @@ public final class ArenaManager {
             view.spawnStatic();
             Arena a = new Arena(plugin, i, view);
             a.reset();
+            a.loadSave();
             arenas.add(a);
             plugin.getLogger().info("Brett " + i + ": " + layout.name + (layout.generated ? " (gebaut)" : " (Map " + board + ")"));
         }
@@ -121,6 +122,22 @@ public final class ArenaManager {
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             for (Arena a : arenas) a.tick();
         }, 20L, 20L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::updateLeaderboards, 100L, 20L * 60);
+    }
+
+    /** Bestenlisten-Hologramme im Wartebereich (Top 10 gesamt + diese Woche) */
+    public void updateLeaderboards() {
+        plugin.stats().top(de.crafterteam.monopoly.stats.Stats.Stat.WINS, 10, all -> plugin.stats().topWeek(10, week -> {
+            StringBuilder a = new StringBuilder("<acc><bold>🏆 Top 10 – Siege</bold>\n");
+            int i = 1;
+            for (var e : all) a.append("\n<dim>#").append(i++).append(" <txt>").append(Msg.esc(e.getKey())).append(" <acc>").append(e.getValue());
+            if (all.isEmpty()) a.append("\n<dim>noch keine Partien");
+            StringBuilder w = new StringBuilder("<ok><bold>📅 Diese Woche</bold>\n");
+            i = 1;
+            for (var e : week) w.append("\n<dim>#").append(i++).append(" <txt>").append(Msg.esc(e.getKey())).append(" <ok>").append(e.getValue()).append(" Siege");
+            if (week.isEmpty()) w.append("\n<dim>noch keine Siege");
+            for (Arena ar : arenas) ar.view().leaderboards(a.toString(), w.toString());
+        }));
     }
 
     /** Bretter neu bauen (nur ohne laufende Partien sinnvoll) */
@@ -135,7 +152,9 @@ public final class ArenaManager {
     }
 
     public void shutdown() {
+        boolean save = plugin.getConfig().getBoolean("save.on-shutdown", true);
         for (Arena a : arenas) {
+            if (save && a.saveGame()) plugin.getLogger().info("Brett " + a.id() + ": Partie gespeichert – wird nach dem Neustart fortgesetzt.");
             if (a.game() != null) a.game().shutdown();
             a.view().clearAll();
         }
@@ -151,17 +170,35 @@ public final class ArenaManager {
         return null;
     }
 
+    public Arena byCode(String code) {
+        for (Arena a : arenas) if (a.privateCode() != null && a.privateCode().equalsIgnoreCase(code)) return a;
+        return null;
+    }
+
+    /** Private Runde auf einem freien Brett */
+    public Arena makePrivate(Player p) {
+        Arena cur = arena(p);
+        if (cur != null) cur.leave(p, false);
+        for (Arena a : arenas)
+            if (a.makePrivate(p)) {
+                a.join(p, true);
+                return a;
+            }
+        return null;
+    }
+
     /** Beste Arena: Party-Mitglieder zuerst, dann die vollste mit Platz */
     public Arena best(Player p) {
+        for (Arena a : arenas) if (a.hasSave() && a.savedHumans().contains(p.getUniqueId()) && a.state().joinable()) return a;
         String party = plugin.db().party(p.getUniqueId());
         if (party != null)
             for (Arena a : arenas) {
-                if (!a.state().joinable() || !a.hasRoom()) continue;
+                if (!a.state().joinable() || !a.hasRoom() || a.privateCode() != null || a.hasSave()) continue;
                 for (UUID u : a.playerIds()) if (party.equals(plugin.db().party(u))) return a;
             }
         Arena best = null;
         for (Arena a : arenas) {
-            if (!a.state().joinable() || !a.hasRoom()) continue;
+            if (!a.state().joinable() || !a.hasRoom() || a.privateCode() != null || a.hasSave()) continue;
             if (best == null || a.playerCount() > best.playerCount()) best = a;
         }
         return best;
@@ -177,6 +214,14 @@ public final class ArenaManager {
             return false;
         }
         if (!a.join(p)) {
+            if (a.privateCode() != null) {
+                Msg.send(p, "<bad>Brett " + a.id() + " ist privat – nutze <txt>/mono join <Code><bad>.");
+                return false;
+            }
+            if (a.hasSave()) {
+                Msg.send(p, "<bad>Auf Brett " + a.id() + " wartet eine pausierte Partie auf ihre Spieler.");
+                return false;
+            }
             if (a.state() == Arena.State.INGAME) {
                 a.spectate(p);
                 return true;
@@ -197,6 +242,11 @@ public final class ArenaManager {
         }
         plugin.db().pendingJoin(p, lobbyId -> {
             if (!p.isOnline()) return;
+            for (Arena a : arenas)
+                if (a.hasSave() && a.savedHumans().contains(p.getUniqueId()) && a.state().joinable()) {
+                    join(p, a);
+                    return;
+                }
             Arena target = lobbyId != null && lobbyId > 0 ? get(lobbyId) : null;
             if (target != null && !target.state().joinable()) {
                 target.spectate(p);

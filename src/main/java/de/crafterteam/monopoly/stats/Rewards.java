@@ -50,6 +50,7 @@ public final class Rewards {
             d.put(Stats.Stat.MINIGAMES, (long) gp.minigamesWon);
             d.put(Stats.Stat.COINS, coins);
             plugin.stats().add(gp.id, gp.name, d);
+            plugin.stats().addWeekly(gp.id, gp.name, won);
             plugin.coins().add(gp.id, coins, "Monopoly " + (won ? "Sieg" : "Partie"));
             plugin.lobby().addStats(gp.id, gp.name, won ? 1 : 0, gp.bought, gp.account.bankrupt ? 1 : 0, 1);
             plugin.lobby().addXp(gp.id, xp);

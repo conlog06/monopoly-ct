@@ -69,6 +69,8 @@ public final class Stats {
                 for (Stat s : Stat.values()) sql.append(", ").append(s.column).append(" bigint not null default 0");
                 sql.append(")");
                 st.executeUpdate(sql.toString());
+                st.executeUpdate("create table if not exists mono_weekly (uuid varchar(36) not null, week int not null, name varchar(16) not null, "
+                        + "wins int not null default 0, games int not null default 0, primary key (uuid, week))");
             }
         });
     }
@@ -114,6 +116,55 @@ public final class Stats {
             local.set(key, e.getKey() == Stat.BEST_WORTH ? Math.max(old, e.getValue()) : old + e.getValue());
         }
         dirty = true;
+    }
+
+    /** Wochen-Wertung (Siege/Partien pro Kalenderwoche) */
+    public void addWeekly(UUID id, String name, boolean won) {
+        int week = de.crafterteam.monopoly.profile.Quest.week();
+        if (plugin.db().enabled()) {
+            plugin.db().run(con -> {
+                try (PreparedStatement ps = con.prepareStatement("insert into mono_weekly (uuid, week, name, wins, games) values (?, ?, ?, ?, 1) "
+                        + "on duplicate key update name = values(name), wins = wins + values(wins), games = games + 1")) {
+                    ps.setString(1, id.toString());
+                    ps.setInt(2, week);
+                    ps.setString(3, name);
+                    ps.setInt(4, won ? 1 : 0);
+                    ps.executeUpdate();
+                }
+            });
+            return;
+        }
+        String base = "weekly." + week + "." + id + ".";
+        local.set(base + "name", name);
+        local.set(base + "wins", local.getLong(base + "wins", 0) + (won ? 1 : 0));
+        local.set(base + "games", local.getLong(base + "games", 0) + 1);
+        dirty = true;
+    }
+
+    public void topWeek(int limit, Consumer<List<Map.Entry<String, Long>>> done) {
+        int week = de.crafterteam.monopoly.profile.Quest.week();
+        if (plugin.db().enabled()) {
+            plugin.db().run(con -> {
+                List<Map.Entry<String, Long>> l = new ArrayList<>();
+                try (PreparedStatement ps = con.prepareStatement("select name, wins from mono_weekly where week = ? and wins > 0 order by wins desc, games asc limit ?")) {
+                    ps.setInt(1, week);
+                    ps.setInt(2, limit);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) l.add(Map.entry(rs.getString(1), rs.getLong(2)));
+                    }
+                }
+                Bukkit.getScheduler().runTask(plugin, () -> done.accept(l));
+            }, () -> Bukkit.getScheduler().runTask(plugin, () -> done.accept(List.of())));
+            return;
+        }
+        List<Map.Entry<String, Long>> l = new ArrayList<>();
+        ConfigurationSection w = local.getConfigurationSection("weekly." + week);
+        if (w != null) for (String k : w.getKeys(false)) {
+            long wins = w.getLong(k + ".wins");
+            if (wins > 0) l.add(Map.entry(w.getString(k + ".name", "?"), wins));
+        }
+        l.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        done.accept(l.subList(0, Math.min(limit, l.size())));
     }
 
     /** Coins ohne Netzwerk (lokales Guthaben) */

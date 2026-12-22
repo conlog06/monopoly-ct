@@ -52,6 +52,12 @@ public final class Arena {
     private final Map<UUID, Integer> teams = new HashMap<>();
     private final Set<UUID> botVotes = new java.util.HashSet<>();
     private final Map<UUID, Set<Rule>> ruleVotes = new HashMap<>();
+    private final Set<UUID> pauseVotes = new java.util.HashSet<>();
+    /** Gespeicherter Spielstand, der auf Fortsetzung wartet */
+    private org.bukkit.configuration.file.YamlConfiguration saved;
+    private boolean autoResume;
+    private String privateCode;
+    private UUID host;
     /** Admin: null = automatisch (Solo/Abstimmung), 0 = Bots aus, sonst auf so viele Teilnehmer auffüllen */
     private Integer adminBots;
     private boolean solo;
@@ -135,6 +141,7 @@ public final class Arena {
     /** Anzeigename in der Lobby-Auswahl */
     public String mapName() {
         Mode m = game != null ? game.mode() : fixedMode();
+        if (privateCode != null) return view.layout().name + " #" + id + " · Privat";
         return view.layout().name + " #" + id + (m != null ? " · " + m.label : "");
     }
 
@@ -143,8 +150,15 @@ public final class Arena {
     // ══════════════════════════════════════════════════════════════
 
     public boolean join(Player p) {
+        return join(p, false);
+    }
+
+    /** @param invited mit Code einer privaten Runde */
+    public boolean join(Player p, boolean invited) {
         if (contains(p)) return true;
         if (!state.joinable() || !hasRoom()) return false;
+        if (privateCode != null && !invited && !p.getUniqueId().equals(host)) return false;
+        if (saved != null && !savedHumans().contains(p.getUniqueId())) return false;
         players.add(p.getUniqueId());
         prepare(p);
         p.teleport(view.spawn());
@@ -199,6 +213,10 @@ public final class Arena {
         botVotes.remove(u);
         ruleVotes.remove(u);
         if (players.size() != 1) solo = false;
+        if (players.isEmpty() && state.joinable()) {
+            privateCode = null;
+            host = null;
+        }
         if (game != null) {
             GamePlayer gp = game.player(u);
             if (quit && gp != null && !gp.account.bankrupt && state == State.INGAME) {
@@ -372,7 +390,150 @@ public final class Arena {
 
     /** Mindestzahl echter Spieler für den Start */
     private int startMin() {
+        if (saved != null) return 1;
         return botCount() > 0 ? 1 : minPlayers();
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Speichern, Pause, Fortsetzen
+    // ══════════════════════════════════════════════════════════════
+
+    private java.io.File saveFile() {
+        return new java.io.File(plugin.getDataFolder(), "saves/arena-" + id + ".yml");
+    }
+
+    public boolean hasSave() {
+        return saved != null;
+    }
+
+    public void loadSave() {
+        java.io.File f = saveFile();
+        if (!f.isFile()) return;
+        saved = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(f);
+        autoResume = true;
+        view.status("<acc>Pausierte Partie\n<mut>wartet auf ihre Spieler");
+    }
+
+    /** Echte Spieler des gespeicherten Spielstands */
+    public Set<UUID> savedHumans() {
+        Set<UUID> s = new java.util.LinkedHashSet<>();
+        if (saved == null) return s;
+        var ps = saved.getConfigurationSection("players");
+        if (ps == null) return s;
+        for (String k : ps.getKeys(false)) {
+            if (ps.getBoolean(k + ".bot")) continue;
+            String u = ps.getString(k + ".uuid");
+            if (u != null && !ps.getBoolean(k + ".gone")) s.add(UUID.fromString(u));
+        }
+        return s;
+    }
+
+    private int savedPresent() {
+        int n = 0;
+        for (UUID u : savedHumans()) if (players.contains(u)) n++;
+        return n;
+    }
+
+    /** Laufende Partie auf die Platte schreiben (Server-Stopp) */
+    public boolean saveGame() {
+        if (game == null || state != State.INGAME || game.phase() == Game.Phase.OVER) return false;
+        try {
+            java.io.File f = saveFile();
+            f.getParentFile().mkdirs();
+            game.snapshot().save(f);
+            return true;
+        } catch (java.io.IOException e) {
+            plugin.getLogger().warning("Spielstand Brett " + id + " nicht gespeichert: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /** Partie pausieren: Spielstand speichern, alle bleiben im Wartebereich */
+    public void pause(String reason) {
+        if (!saveGame()) return;
+        saved = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(saveFile());
+        autoResume = false;
+        game.shutdown();
+        game = null;
+        pauseVotes.clear();
+        view.resetGame();
+        view.status("<acc>Pausierte Partie\n<mut>wartet auf ihre Spieler");
+        state = State.WAITING;
+        countdown = -1;
+        spectators.removeIf(u -> {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) {
+                Sidebar.remove(p);
+                plugin.arenas().afterRound(p);
+            }
+            return true;
+        });
+        for (Player p : online()) {
+            p.setGameMode(GameMode.ADVENTURE);
+            p.teleport(view.spawn());
+            Hotbar.waiting(p, this);
+            Msg.title(p, "<acc><bold>Pause", "<mut>" + reason, 60);
+        }
+        broadcast("<acc>Partie pausiert <mut>(" + reason + "). Fortsetzen über das Item im Wartebereich – auch nach einem Neustart.");
+    }
+
+    public void togglePause(Player p) {
+        if (game == null || state != State.INGAME) return;
+        GamePlayer gp = game.player(p.getUniqueId());
+        if (gp == null || gp.bot || gp.account.bankrupt) return;
+        if (!pauseVotes.add(p.getUniqueId())) pauseVotes.remove(p.getUniqueId());
+        int humans = 0;
+        for (GamePlayer o : game.players()) if (!o.bot && !o.account.bankrupt && o.online()) humans++;
+        pauseVotes.removeIf(u -> game.player(u) == null || !game.player(u).online());
+        broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>möchte pausieren <dim>(" + pauseVotes.size() + "/" + humans + ", Mehrheit nötig)");
+        if (pauseVotes.size() * 2 > humans) pause("Abstimmung");
+    }
+
+    /** Fortsetzen anstoßen (genug Spieler da oder Admin) */
+    public boolean resumeNow(boolean force) {
+        if (saved == null || !state.joinable() || players.isEmpty()) return false;
+        int total = savedHumans().size(), here = savedPresent();
+        if (!force && here * 2 < total) return false;
+        state = State.COUNTDOWN;
+        countdown = Math.min(countdown < 0 ? 10 : countdown, 10);
+        broadcast("<ok>Fortsetzung in 10 Sekunden" + (here < total ? " <mut>– fehlende Spieler werden automatisch gespielt." : "."));
+        return true;
+    }
+
+    public void discardSave() {
+        saved = null;
+        saveFile().delete();
+        if (state.joinable() && game == null) view.status("<ok>Wartet auf Spieler\n<mut>Brett " + id);
+        refreshWaitingHotbars();
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Private Runden
+    // ══════════════════════════════════════════════════════════════
+
+    public String privateCode() {
+        return privateCode;
+    }
+
+    public boolean isHost(Player p) {
+        return host != null && host.equals(p.getUniqueId());
+    }
+
+    /** Frei & leer? Dann privat machen */
+    public boolean makePrivate(Player p) {
+        if (!state.joinable() || !players.isEmpty() || saved != null) return false;
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        StringBuilder sb = new StringBuilder();
+        java.util.Random r = new java.util.Random();
+        for (int i = 0; i < 5; i++) sb.append(chars.charAt(r.nextInt(chars.length())));
+        privateCode = sb.toString();
+        host = p.getUniqueId();
+        return true;
+    }
+
+    /** Für die Lobby-Auswahl: private/pausierte Bretter nicht anbieten */
+    public String networkState() {
+        return privateCode != null || saved != null ? State.INGAME.network : state.network;
     }
 
     public boolean botVote(Player p) {
@@ -452,6 +613,7 @@ public final class Arena {
 
     /** jede Sekunde */
     public void tick() {
+        if (state == State.WAITING && saved != null && autoResume && !players.isEmpty() && savedPresent() >= savedHumans().size()) resumeNow(true);
         if (state == State.WAITING) {
             for (Player p : online()) {
                 Msg.bar(p, "<mut>Warte auf Spieler <txt>" + players.size() + "<dim>/" + maxPlayers() + " <dim>| <mut>mindestens <txt>" + minPlayers());
@@ -488,6 +650,8 @@ public final class Arena {
         else for (Mode m : Mode.values()) l.add(m.color + "● <txt>" + m.label + " <dim>" + votes(m));
         l.add("  ");
         l.add("<mut>Figur <txt>" + token(p).label);
+        if (saved != null) l.add("<acc>Fortsetzung <txt>" + savedPresent() + "<dim>/" + savedHumans().size() + " da");
+        if (privateCode != null) l.add("<pri>Privat <dim>| <txt>Code " + privateCode);
         int b = botCount();
         int rc = activeRules().size();
         if (rc > 0) l.add("<mut>Hausregeln <acc>" + rc);
@@ -533,6 +697,21 @@ public final class Arena {
     }
 
     public void startGame() {
+        if (saved != null) {
+            Game g = Game.restore(plugin, this, saved);
+            discardSave();
+            if (g != null) {
+                state = State.INGAME;
+                countdown = -1;
+                game = g;
+                // fehlende Spieler können später wieder einsteigen
+                for (GamePlayer gp : g.players()) if (!gp.bot && !gp.account.bankrupt) players.add(gp.id);
+                g.resume();
+                g.refreshHotbars();
+                return;
+            }
+            broadcast("<bad>Der Spielstand war beschädigt – neue Partie.");
+        }
         List<Player> ps = online();
         if (ps.size() < startMin()) {
             state = State.WAITING;
@@ -578,6 +757,7 @@ public final class Arena {
     void finished(Game g, Account winner, Map<Account, Long> worth) {
         state = State.ENDING;
         plugin.rewards().gameOver(this, g, winner, worth);
+        Bukkit.getScheduler().runTaskLater(plugin, plugin.arenas()::updateLeaderboards, 60L);
         for (Player p : online()) de.crafterteam.monopoly.gui.Hotbar.spectator(p);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             boolean lobby = plugin.bungee().lobbyConfigured();
@@ -603,10 +783,13 @@ public final class Arena {
         teams.clear();
         botVotes.clear();
         ruleVotes.clear();
+        pauseVotes.clear();
+        privateCode = null;
+        host = null;
         solo = false;
         countdown = -1;
         view.resetGame();
-        view.status("<ok>Wartet auf Spieler\n<mut>Brett " + id);
+        view.status(saved != null ? "<acc>Pausierte Partie\n<mut>wartet auf ihre Spieler" : "<ok>Wartet auf Spieler\n<mut>Brett " + id);
         view.diceText("<mut>Würfel");
         state = State.WAITING;
     }

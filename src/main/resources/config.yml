@@ -130,6 +130,12 @@ quiz:
   - {frage: 'Was kostet die Badstraße?', antworten: ['60']}
   - {frage: 'In welcher Dimension lebt der Enderdrache?', antworten: [End, das End, the End]}
 
+# ── Spielstand ─────────────────────────────────────────────
+# Laufende Partien beim Server-Stopp speichern; nach dem Neustart setzen sie fort, sobald die Spieler wieder da sind.
+# Spieler können auch mit /mono pause (Mehrheit) pausieren.
+save:
+  on-shutdown: true
+
 # ── Belohnungen (Netzwerk-Coins & Lobby-XP) ────────────────
 rewards:
   win-coins: 100

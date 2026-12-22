@@ -486,6 +486,26 @@ public final class BoardView {
         if (diceText != null && diceText.isValid()) diceText.text(Msg.mm(mm));
     }
 
+    // ── Bestenlisten ─────────────────────────────────────────────
+
+    private TextDisplay boardLeft, boardRight;
+
+    public void leaderboards(String left, String right) {
+        double[] c = layout.center();
+        double off = Math.max(4, boardSize / 9);
+        float scale = clamp(boardSize / 60.0, 0.7, 2.5);
+        if (boardLeft == null || !boardLeft.isValid()) {
+            boardLeft = text(at(c[0] - off * 1.1, top(c[0] - off * 1.1, c[1] + off * 0.7) + 2.2 * scale, c[1] + off * 0.7), "", scale, true);
+            misc.add(boardLeft);
+        }
+        if (boardRight == null || !boardRight.isValid()) {
+            boardRight = text(at(c[0] + off * 1.1, top(c[0] + off * 1.1, c[1] + off * 0.7) + 2.2 * scale, c[1] + off * 0.7), "", scale, true);
+            misc.add(boardRight);
+        }
+        boardLeft.text(Msg.mm(left));
+        boardRight.text(Msg.mm(right));
+    }
+
     // ── Minigame-Markierung ──────────────────────────────────────
 
     public void highlight(int field) {
