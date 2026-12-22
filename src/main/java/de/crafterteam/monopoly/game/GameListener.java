@@ -223,6 +223,12 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onBreak(BlockBreakEvent e) {
+        Arena a = plugin.arenas().arena(e.getPlayer());
+        Minigame m = a == null || a.game() == null ? null : a.game().minigame();
+        if (m != null && m.allowBreak(e.getPlayer(), e.getBlock())) {
+            e.setDropItems(false);
+            return;
+        }
         if (monoWorld(e.getPlayer()) && !admin(e.getPlayer())) e.setCancelled(true);
     }
 
@@ -306,11 +312,11 @@ public final class GameListener implements Listener {
     public void onChat(AsyncChatEvent e) {
         Player p = e.getPlayer();
         String text = PlainTextComponentSerializer.plainText().serialize(e.message()).trim();
-        if (!text.matches("-?\\d{1,6}")) return;
         Arena a = plugin.arenas().arenaOf(p.getUniqueId());
         Game g = a == null ? null : a.game();
         Minigame m = g == null ? null : g.minigame();
         if (m == null || !m.wantsChat()) return;
+        if (!m.chatAny() && !text.matches("-?\\d{1,6}")) return;
         e.setCancelled(true);
         Bukkit.getScheduler().runTask(plugin, () -> {
             Minigame cur = g.minigame();

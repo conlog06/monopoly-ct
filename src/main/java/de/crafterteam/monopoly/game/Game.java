@@ -590,9 +590,11 @@ public final class Game {
         if (phase != Phase.OVER) setPhase(Phase.MOVING);
         int from = gp.position;
         int target = Math.floorMod(from + steps, BoardData.SIZE);
+        Runnable cam = camera(gp);
         view.walk(gp.id, from, steps, gp.slot, field -> {
             if (steps > 0 && field == 0) passGo(gp, target == 0);
         }, () -> {
+            cam.run();
             gp.position = target;
             land(gp, then);
         });
@@ -1527,6 +1529,27 @@ public final class Game {
         }
         view.status(winner == null ? "<mut>Spielende" : "<acc><bold>🏆 " + winner.display() + "</bold>\n<txt>gewinnt!");
         arena.finished(this, winner, worth);
+    }
+
+    /** Kamera fliegt mit der eigenen Figur (Profil-Einstellung); zurück an den alten Platz danach */
+    private Runnable camera(GamePlayer gp) {
+        Player p = gp.player();
+        if (p == null || gp.bot || !plugin.profiles().get(p).camera) return () -> {
+        };
+        org.bukkit.entity.Entity e = view.tokenEntity(gp.id);
+        if (e == null) return () -> {
+        };
+        Location back = p.getLocation();
+        p.closeInventory();
+        p.setGameMode(org.bukkit.GameMode.SPECTATOR);
+        p.setSpectatorTarget(e);
+        return () -> {
+            if (!p.isOnline()) return;
+            p.setSpectatorTarget(null);
+            p.setGameMode(org.bukkit.GameMode.ADVENTURE);
+            p.teleport(back);
+            p.setAllowFlight(true);
+        };
     }
 
     private void ev(GamePlayer gp, Ev e, long n) {

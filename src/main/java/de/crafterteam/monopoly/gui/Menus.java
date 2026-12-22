@@ -117,7 +117,7 @@ public final class Menus {
     public static void vote(Player p, Arena a) {
         Gui g = new Gui(3, "<acc><bold>Modus wählen");
         g.fill();
-        int[] slots = {10, 12, 14, 16};
+        int[] slots = {10, 11, 13, 15, 16, 22};
         Mode[] modes = Mode.values();
         Mode mine = a.vote(p);
         for (int i = 0; i < modes.length; i++) {

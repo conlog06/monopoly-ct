@@ -114,6 +114,22 @@ cards:
     - {text: 'Du hast ein Diamantenerz gefunden: <ok>+100</ok>.', aktion: geld, wert: 100}
     - {text: 'Lag-Steuer für zu viele Redstone-Uhren: <bad>-50</bad>.', aktion: zahlen, wert: 50}
 
+# ── Minigames (Chaos) ──────────────────────────────────────
+# reaktion, kopfrechnen, feldsprint, klickmarathon, geheimzahl, spleef, quiz
+minigames:
+  disabled: []
+
+# Quiz-Fragen (leer = eingebaute Fragen). Antworten ohne Groß-/Kleinschreibung und Satzzeichen
+quiz:
+  - {frage: 'Wie heißt die teuerste Straße?', antworten: [Schlossallee]}
+  - {frage: 'Wie heißt unser Netzwerk?', antworten: [CrafterTeam]}
+  - {frage: 'Wie viel Geld gibt es über Los?', antworten: ['200']}
+  - {frage: 'Wie viele Häuser braucht man vor einem Hotel?', antworten: ['4', vier]}
+  - {frage: 'Welcher Mob zischt, bevor er explodiert?', antworten: [Creeper]}
+  - {frage: 'Wie viele Bahnhöfe hat das Brett?', antworten: ['4', vier]}
+  - {frage: 'Was kostet die Badstraße?', antworten: ['60']}
+  - {frage: 'In welcher Dimension lebt der Enderdrache?', antworten: [End, das End, the End]}
+
 # ── Belohnungen (Netzwerk-Coins & Lobby-XP) ────────────────
 rewards:
   win-coins: 100

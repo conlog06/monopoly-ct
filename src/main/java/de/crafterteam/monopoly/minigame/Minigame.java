@@ -99,6 +99,16 @@ public abstract class Minigame {
     public void onMove(Player p, Location to) {
     }
 
+    /** Darf p diesen Block abbauen (Spleef)? */
+    public boolean allowBreak(Player p, org.bukkit.block.Block b) {
+        return false;
+    }
+
+    /** Chat-Nachrichten jeder Art abfangen (Quiz), sonst nur Zahlen */
+    public boolean chatAny() {
+        return false;
+    }
+
     protected GamePlayer gp(Player p) {
         GamePlayer gp = game.player(p.getUniqueId());
         return gp != null && players.contains(gp) ? gp : null;

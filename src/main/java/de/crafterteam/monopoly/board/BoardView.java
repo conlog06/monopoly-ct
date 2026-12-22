@@ -329,6 +329,11 @@ public final class BoardView {
         tokenScale.put(id, size);
     }
 
+    public org.bukkit.entity.Entity tokenEntity(UUID id) {
+        ItemDisplay d = tokens.get(id);
+        return d != null && d.isValid() ? d : null;
+    }
+
     public void removeToken(UUID id) {
         ItemDisplay d = tokens.remove(id);
         tokenScale.remove(id);

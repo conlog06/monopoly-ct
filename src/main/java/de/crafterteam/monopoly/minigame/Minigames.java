@@ -13,12 +13,17 @@ public final class Minigames {
     }
 
     public static Minigame random(Game game, List<GamePlayer> players, Consumer<List<GamePlayer>> onEnd) {
-        return switch (ThreadLocalRandom.current().nextInt(5)) {
-            case 0 -> new Reaction(game, players, onEnd);
-            case 1 -> new MathRace(game, players, onEnd);
-            case 2 -> new FieldSprint(game, players, onEnd);
-            case 3 -> new ClickMarathon(game, players, onEnd);
-            default -> new SecretNumber(game, players, onEnd);
+        java.util.List<String> all = new java.util.ArrayList<>(java.util.List.of("reaktion", "kopfrechnen", "feldsprint", "klickmarathon", "geheimzahl", "spleef", "quiz"));
+        for (String d : game.plugin().getConfig().getStringList("minigames.disabled")) all.remove(d.toLowerCase(java.util.Locale.ROOT));
+        if (all.isEmpty()) all.add("reaktion");
+        return switch (all.get(ThreadLocalRandom.current().nextInt(all.size()))) {
+            case "kopfrechnen" -> new MathRace(game, players, onEnd);
+            case "feldsprint" -> new FieldSprint(game, players, onEnd);
+            case "klickmarathon" -> new ClickMarathon(game, players, onEnd);
+            case "geheimzahl" -> new SecretNumber(game, players, onEnd);
+            case "spleef" -> new Spleef(game, players, onEnd);
+            case "quiz" -> new Quiz(game, players, onEnd);
+            default -> new Reaction(game, players, onEnd);
         };
     }
 }
