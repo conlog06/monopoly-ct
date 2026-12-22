@@ -48,7 +48,7 @@ public final class BoardView {
     private final List<Entity> misc = new ArrayList<>();
     private final Map<Long, Double> tops = new HashMap<>();
     private final double boardSize;
-    private BlockDisplay dieA, dieB;
+    private ItemDisplay dieA, dieB;
     private TextDisplay diceText, status, pot, highlightText;
     private BlockDisplay highlight;
 
@@ -177,9 +177,36 @@ public final class BoardView {
         return (float) (boardSize / 46);
     }
 
-    private BlockDisplay die(Location l, float size) {
-        return world.spawn(l, BlockDisplay.class, d -> {
-            d.setBlock(Material.WHITE_CONCRETE.createBlockData());
+    /** Würfel: Block-Item mit custom_model_data "monopoly_die" – mit Netzwerk-Pack ein 3D-Würfel mit Augen */
+    private static ItemStack dieItem(Material m) {
+        ItemStack it = new ItemStack(m);
+        var meta = it.getItemMeta();
+        if (meta != null) {
+            var cmd = meta.getCustomModelDataComponent();
+            cmd.setStrings(List.of("monopoly_die"));
+            meta.setCustomModelDataComponent(cmd);
+            it.setItemMeta(meta);
+        }
+        return it;
+    }
+
+    /** Drehung, bei der Augenzahl n oben liegt (Modell: oben 1, Nord 2, Ost 3, West 4, Süd 5, unten 6) */
+    private static Quaternionf showing(int n) {
+        float q = (float) Math.PI / 2;
+        return switch (n) {
+            case 2 -> new Quaternionf().rotateX(q);
+            case 5 -> new Quaternionf().rotateX(-q);
+            case 3 -> new Quaternionf().rotateZ(q);
+            case 4 -> new Quaternionf().rotateZ(-q);
+            case 6 -> new Quaternionf().rotateX(2 * q);
+            default -> new Quaternionf();
+        };
+    }
+
+    private ItemDisplay die(Location l, float size) {
+        return world.spawn(l, ItemDisplay.class, d -> {
+            d.setItemStack(dieItem(Material.WHITE_CONCRETE));
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
             d.setTransformation(cube(size, new Quaternionf()));
             d.setPersistent(false);
             d.addScoreboardTag(TAG);
@@ -189,7 +216,7 @@ public final class BoardView {
     }
 
     private static Transformation cube(float s, Quaternionf rot) {
-        return new Transformation(new Vector3f(-s / 2, -s / 2, -s / 2), rot, new Vector3f(s, s, s), new Quaternionf());
+        return new Transformation(new Vector3f(), rot, new Vector3f(s, s, s), new Quaternionf());
     }
 
     private TextDisplay text(Location l, String mm, float scale, boolean background) {
@@ -446,7 +473,7 @@ public final class BoardView {
     public void roll(int a, int b, String extra, Material color, Runnable done) {
         Location c = centerLoc();
         float size = dieSize();
-        for (BlockDisplay d : new BlockDisplay[]{dieA, dieB}) if (d != null && d.isValid()) d.setBlock(color.createBlockData());
+        for (ItemDisplay d : new ItemDisplay[]{dieA, dieB}) if (d != null && d.isValid()) d.setItemStack(dieItem(color));
         world.playSound(c, Sound.BLOCK_BAMBOO_WOOD_HIT, 1f, 0.8f);
         new BukkitRunnable() {
             int t = 0;
@@ -455,7 +482,7 @@ public final class BoardView {
             public void run() {
                 ThreadLocalRandom r = ThreadLocalRandom.current();
                 if (t < 6) {
-                    for (BlockDisplay d : new BlockDisplay[]{dieA, dieB}) {
+                    for (ItemDisplay d : new ItemDisplay[]{dieA, dieB}) {
                         if (d == null || !d.isValid()) continue;
                         d.setInterpolationDelay(0);
                         d.setInterpolationDuration(3);
@@ -468,11 +495,13 @@ public final class BoardView {
                     return;
                 }
                 cancel();
-                for (BlockDisplay d : new BlockDisplay[]{dieA, dieB}) {
+                int k = 0;
+                for (ItemDisplay d : new ItemDisplay[]{dieA, dieB}) {
+                    int value = k++ == 0 ? a : b;
                     if (d == null || !d.isValid()) continue;
                     d.setInterpolationDelay(0);
                     d.setInterpolationDuration(4);
-                    d.setTransformation(cube(size, new Quaternionf()));
+                    d.setTransformation(cube(size, showing(value)));
                 }
                 if (diceText != null && diceText.isValid())
                     diceText.text(Msg.mm("<acc><bold>" + face(a) + " " + face(b) + "</bold> <txt>= " + (a + b) + (extra == null ? "" : "  " + extra)));

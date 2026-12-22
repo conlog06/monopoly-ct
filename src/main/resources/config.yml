@@ -161,6 +161,14 @@ tablist:
   footer-ingame: '\n<gray>Brett <white>#{arena}<dark_gray> · {mode}<dark_gray> · <gray>Runde <white>{round}\n<gray>Am Zug: {turn}<dark_gray> · <gray>Dein Geld <gold>{money}\n'
   footer-spectator: '\n<gray>Brett <white>#{arena}<dark_gray> · {mode}<dark_gray> · <gray>Runde <white>{round}\n<gray>Am Zug: {turn}<dark_gray> · <dark_gray>Du schaust zu\n'
 
+# Netzwerk-Ressourcenpaket (dasselbe wie im LobbySystem: URL + SHA-1 von dort eintragen).
+# Enthält die Monopoly-3D-Würfel. Leer = kein Pack senden (ohne Pack sind die Würfel normale Blöcke).
+resource-pack:
+  url: ''
+  sha1: ''
+  required: false
+  prompt: '<aqua>CrafterTeam-Pack <gray>– 3D-Würfel & mehr'
+
 lobbysystem:
   # LobbySystem (Modus game) auf diesem Server: Status, Stats, Lobby-XP und Coins über die GameAPI/CoinAPI
   enabled: true

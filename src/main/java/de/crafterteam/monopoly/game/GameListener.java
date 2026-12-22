@@ -70,11 +70,28 @@ public final class GameListener implements Listener {
         e.joinMessage(null);
         plugin.db().onJoin(p);
         plugin.profiles().load(p);
+        sendPack(p);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
             plugin.arenas().onJoin(p);
             plugin.tab().update(p);
         }, 2L);
+    }
+
+    /** Netzwerk-Pack (gleiche ID wie das LobbySystem → ersetzt statt doppelt) */
+    private void sendPack(Player p) {
+        String url = plugin.getConfig().getString("resource-pack.url", "");
+        if (url == null || url.isBlank()) return;
+        String sha = plugin.getConfig().getString("resource-pack.sha1", "");
+        byte[] hash;
+        try {
+            hash = sha == null || sha.isBlank() ? null : java.util.HexFormat.of().parseHex(sha.trim());
+        } catch (IllegalArgumentException ex) {
+            hash = null;
+        }
+        UUID id = UUID.nameUUIDFromBytes("lobbysystem-pack".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        p.setResourcePack(id, url, hash, Msg.mm(plugin.getConfig().getString("resource-pack.prompt", "<aqua>CrafterTeam-Pack <gray>– 3D-Würfel & mehr")),
+                plugin.getConfig().getBoolean("resource-pack.required", false));
     }
 
     @EventHandler
