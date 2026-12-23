@@ -52,6 +52,7 @@ public final class Hotbar {
     public static void spectator(Player p) {
         PlayerInventory inv = p.getInventory();
         inv.clear();
+        inv.setItem(2, Items.make(Material.GOLD_NUGGET, "bet", "<acc><bold>Wetten", "<mut>Coins auf den Sieger setzen"));
         inv.setItem(4, Items.make(Material.FILLED_MAP, "board", "<acc><bold>Brett-Übersicht"));
         inv.setItem(8, Items.make(Material.RED_BED, "leave", "<bad><bold>Zur Lobby"));
     }

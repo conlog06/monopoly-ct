@@ -15,6 +15,9 @@ public final class Account {
     public boolean bankrupt;
     /** Platzierung (1 = Sieger), 0 = noch im Spiel */
     public int place;
+    /** offener Bankkredit (Rückzahlbetrag inkl. Zinsen) und Fälligkeitsrunde */
+    public long loan;
+    public int loanDue;
 
     public Account(int id, PlayerColor color, String name, long money) {
         this.id = id;

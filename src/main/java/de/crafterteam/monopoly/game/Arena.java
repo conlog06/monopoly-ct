@@ -170,7 +170,7 @@ public final class Arena {
             for (UUID o : players) {
                 if (o.equals(p.getUniqueId()) || !party.equals(plugin.db().party(o))) continue;
                 Integer t = teams.get(o);
-                if (t != null && teamMembers(t).size() < 2) teams.put(p.getUniqueId(), t);
+                if (t != null && teamMembers(t).size() < Math.max(2, plugin.getConfig().getInt("modes.TEAMS.team-size", 2))) teams.put(p.getUniqueId(), t);
             }
         checkStart();
         refreshWaitingHotbars();

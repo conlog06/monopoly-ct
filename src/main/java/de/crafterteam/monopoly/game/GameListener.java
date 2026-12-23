@@ -103,6 +103,8 @@ public final class GameListener implements Listener {
         plugin.profiles().unload(p);
         plugin.bungee().forget(p.getUniqueId());
         leaveConfirm.remove(p.getUniqueId());
+        cooldown.remove(p.getUniqueId());
+        borderMsg.remove(p.getUniqueId());
     }
 
     // ── Hotbar ───────────────────────────────────────────────────
@@ -161,6 +163,10 @@ public final class GameListener implements Listener {
             }
             case "decide" -> {
                 if (g != null) g.reopen(p);
+            }
+            case "bet" -> {
+                if (g != null) Menus.bets(p, g);
+                else Msg.bar(p, "<mut>Gerade läuft keine Partie.");
             }
             case "board" -> {
                 if (g != null) Menus.board(p, g);

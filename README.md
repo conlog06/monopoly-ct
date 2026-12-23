@@ -29,6 +29,10 @@ Begehbares 37×37-Brett mit hüpfenden Figuren, Häusern und Hotels als Display-
 - **Bestenlisten-Hologramme** im Wartebereich (gesamt + diese Woche)
 - **Kamera folgt Figur** (Profil-Einstellung), Häuser mit Dach, Sounds für Miete, Gefängnis und Hotels
 - **Bots** nur Solo, per Abstimmung oder per Admin
+- **Bankkredit** im Besitz-Menü: bis 500 leihen, 20 % Zinsen, nach 5 Runden automatisch abgebucht (`money.loan`)
+- **Zuschauer-Wetten**: Zuschauer und Ausgeschiedene setzen bis Runde 3 Netzwerk-Coins auf den Sieger, richtige Tipps teilen den Topf (mind. 1,5×) (`betting`)
+- **Bots machen Angebote**: fehlt einem Bot genau eine Straße zur Farbgruppe, bietet er dem Besitzer Geld dafür
+- **Auszeichnungen am Spielende**: Mietkönig, Großzahler, Bauherr, Einkaufsbummel, Minigame-Ass + persönliche Bilanz
 
 ## Maps
 

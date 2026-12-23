@@ -352,6 +352,8 @@ public final class Game {
             y.set(k + "jail-cards", a.jailCards);
             y.set(k + "bankrupt", a.bankrupt);
             y.set(k + "place", a.place);
+            y.set(k + "loan", a.loan);
+            y.set(k + "loan-due", a.loanDue);
         }
         for (int i = 0; i < order.size(); i++) {
             GamePlayer gp = order.get(i);
@@ -413,6 +415,8 @@ public final class Game {
             a.jailCards = c.getInt("jail-cards");
             a.bankrupt = c.getBoolean("bankrupt");
             a.place = c.getInt("place");
+            a.loan = c.getLong("loan");
+            a.loanDue = c.getInt("loan-due");
             acc.put(a.id, a);
             g.accounts.add(a);
         }
@@ -489,6 +493,7 @@ public final class Game {
     private void nextTurn() {
         if (phase == Phase.OVER) return;
         closeDecision();
+        cancelOffer();
         // neutrale Phase, bis der nächste Zug beginnt (Chaos-Ereignis/Minigame dazwischen)
         phase = Phase.MOVING;
         int alive = 0;
@@ -546,6 +551,19 @@ public final class Game {
         if (gp == null) return;
         if (gp.account.bankrupt) {
             nextTurn();
+            return;
+        }
+        Account acc = gp.account;
+        if (acc.loan > 0 && round >= acc.loanDue) {
+            long due = acc.loan;
+            acc.loan = 0;
+            broadcast(gp.display() + " <mut>muss den <acc>Bankkredit <mut>zurückzahlen: <bad>" + Msg.money(due) + "<mut>.");
+            setPhase(Phase.MOVING);
+            charge(acc, null, due, false, () -> {
+                if (phase == Phase.OVER) return;
+                if (acc.bankrupt) nextTurn();
+                else beginTurn();
+            });
             return;
         }
         gp.doubles = 0;
@@ -1249,7 +1267,7 @@ public final class Game {
     // ══════════════════════════════════════════════════════════════
 
     public boolean mayManage(Player p) {
-        return accountTurn(p) && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DEBT);
+        return accountTurn(p) && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DEBT || (phase == Phase.DECIDE && pendingBuy != null));
     }
 
     /** null = erlaubt, sonst Grund */
@@ -1461,12 +1479,12 @@ public final class Game {
     // ══════════════════════════════════════════════════════════════
 
     public boolean mayTrade(Player p) {
-        return accountTurn(p) && (phase == Phase.ROLL || phase == Phase.END) && offer == null;
+        return accountTurn(p) && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DEBT) && offer == null;
     }
 
     public void propose(Player p, Trade t) {
         if (!mayTrade(p)) {
-            Msg.send(p, "<bad>Handeln geht nur in deinem Zug (vor dem Würfeln oder am Zugende).");
+            Msg.send(p, "<bad>Handeln geht nur in deinem Zug (vor dem Würfeln, am Zugende oder bei Schulden) und wenn kein anderes Angebot offen ist.");
             return;
         }
         String why = t.validate(this);
@@ -1506,13 +1524,7 @@ public final class Game {
         Menus.review(tp, this, t);
         refreshHotbars();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (offer == t) {
-                offer = null;
-                refreshHotbars();
-                Msg.send(p, "<mut>Dein Angebot ist abgelaufen.");
-                if (tp.getOpenInventory().getTopInventory().getHolder() instanceof de.crafterteam.monopoly.util.Gui g && "review".equals(g.kind()))
-                    tp.closeInventory();
-            }
+            if (offer == t) cancelOffer();
         }, 20L * 30);
     }
 
@@ -1571,12 +1583,13 @@ public final class Game {
         }
         a.money = 0;
         a.jailCards = 0;
+        a.loan = 0;
         for (int i = 0; i < BoardData.SIZE; i++) {
             if (owner[i] != a) continue;
             Field f = BoardData.get(i);
             if (houses[i] > 0) {
                 long value = (long) (houses[i] >= 6 ? 7 : houses[i]) * f.houseCost() / 2;
-                if (creditor != null) creditor.money += value;
+                if (creditor != null && !creditor.bankrupt) creditor.money += value;
                 if (houses[i] >= 5) hotelsLeft++;
                 else housesLeft += houses[i];
                 houses[i] = 0;
@@ -1617,7 +1630,7 @@ public final class Game {
     }
 
     public long worth(Account a) {
-        long v = a.money;
+        long v = a.money - a.loan;
         for (int i = 0; i < BoardData.SIZE; i++) {
             if (owner[i] != a) continue;
             Field f = BoardData.get(i);
@@ -1682,8 +1695,238 @@ public final class Game {
             Cosmetic fx = gp.bot ? Cosmetic.FEUERWERK : Cosmetic.parse(plugin.profiles().get(gp.id, gp.name).effect, Cosmetic.FEUERWERK);
             if (l != null) Effects.win(plugin, l, fx, gp.account.color.color);
         }
+        awards();
+        payBets(winner);
         view.status(winner == null ? "<mut>Spielende" : "<acc><bold>🏆 " + winner.display() + "</bold>\n<txt>gewinnt!");
         arena.finished(this, winner, worth);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Auszeichnungen am Spielende
+    // ══════════════════════════════════════════════════════════════
+
+    private void awards() {
+        broadcast("");
+        broadcast("<acc><bold>Auszeichnungen");
+        award("💰 Mietkönig", g -> g.rentEarned, true);
+        award("💸 Großzahler", g -> g.rentPaid, true);
+        award("🏗 Bauherr", g -> g.housesBuilt, false);
+        award("🛒 Einkaufsbummel", g -> g.bought, false);
+        award("🎮 Minigame-Ass", g -> g.minigamesWon, false);
+        for (GamePlayer gp : order) {
+            Player p = gp.player();
+            if (p == null) continue;
+            Msg.send(p, "<mut>Deine Partie: <txt>" + gp.bought + " <mut>Käufe, <txt>" + gp.housesBuilt + " <mut>Gebäude, Miete <ok>+"
+                    + Msg.money(gp.rentEarned) + " <mut>/ <bad>-" + Msg.money(gp.rentPaid));
+        }
+    }
+
+    private void award(String title, java.util.function.ToLongFunction<GamePlayer> stat, boolean money) {
+        GamePlayer best = null;
+        long v = 0;
+        for (GamePlayer gp : order) {
+            long x = stat.applyAsLong(gp);
+            if (x > v) {
+                v = x;
+                best = gp;
+            }
+        }
+        if (best != null) broadcast("<acc>" + title + " <mut>– " + best.display() + " <txt>" + (money ? Msg.money(v) : String.valueOf(v)));
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Bankkredit
+    // ══════════════════════════════════════════════════════════════
+
+    public boolean loansEnabled() {
+        return plugin.getConfig().getBoolean("money.loan.enabled", true);
+    }
+
+    public long loanMax() {
+        return plugin.getConfig().getLong("money.loan.max", 500);
+    }
+
+    public int loanInterest() {
+        return plugin.getConfig().getInt("money.loan.interest-percent", 20);
+    }
+
+    public int loanRounds() {
+        return Math.max(1, plugin.getConfig().getInt("money.loan.rounds", 5));
+    }
+
+    public long loanRepay(long amount) {
+        return amount + amount * loanInterest() / 100;
+    }
+
+    public void takeLoan(Player p, long amount) {
+        GamePlayer gp = byId.get(p.getUniqueId());
+        if (gp == null || !mayManage(p) || !loansEnabled()) return;
+        Account a = gp.account;
+        if (a.loan > 0) {
+            Msg.send(p, "<bad>Du hast schon einen Kredit offen.");
+            return;
+        }
+        amount = Math.max(0, Math.min(amount, loanMax()));
+        if (amount <= 0) return;
+        a.loan = loanRepay(amount);
+        a.loanDue = round + loanRounds();
+        a.money += amount;
+        broadcast(gp.display() + " <mut>nimmt einen <acc>Bankkredit <mut>über <ok>" + Msg.money(amount) + " <mut>auf (zurück: <txt>"
+                + Msg.money(a.loan) + " <mut>in Runde <txt>" + a.loanDue + "<mut>).");
+        p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+        refreshLabels();
+    }
+
+    public void repayLoan(Player p) {
+        GamePlayer gp = byId.get(p.getUniqueId());
+        if (gp == null || !mayManage(p)) return;
+        Account a = gp.account;
+        if (a.loan <= 0) return;
+        if (a.money < a.loan) {
+            Msg.send(p, "<bad>Zum Zurückzahlen brauchst du " + Msg.money(a.loan) + ".");
+            return;
+        }
+        a.money -= a.loan;
+        broadcast(gp.display() + " <ok>zahlt den Bankkredit zurück <mut>(" + Msg.money(a.loan) + ").");
+        a.loan = 0;
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1f);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Zuschauer-Wetten (Netzwerk-Coins)
+    // ══════════════════════════════════════════════════════════════
+
+    public record Bet(int account, long amount) {
+    }
+
+    private final Map<UUID, Bet> bets = new HashMap<>();
+
+    public int betsUntil() {
+        return plugin.getConfig().getInt("betting.until-round", 3);
+    }
+
+    public boolean betsOpen() {
+        return plugin.getConfig().getBoolean("betting.enabled", true) && phase != Phase.OVER && round <= betsUntil();
+    }
+
+    public Bet bet(UUID id) {
+        return bets.get(id);
+    }
+
+    /** Summe aller Wetten (auf ein Konto oder alle bei null) */
+    public long betPool(Account a) {
+        long n = 0;
+        for (Bet b : bets.values()) if (a == null || b.account() == a.id) n += b.amount();
+        return n;
+    }
+
+    public void placeBet(Player p, Account a, long amount) {
+        UUID id = p.getUniqueId();
+        if (!betsOpen()) {
+            Msg.send(p, "<bad>Wetten sind nur bis Runde " + betsUntil() + " möglich.");
+            return;
+        }
+        GamePlayer gp = byId.get(id);
+        if (gp != null && !gp.account.bankrupt) {
+            Msg.send(p, "<bad>Mitspieler können nicht wetten.");
+            return;
+        }
+        if (a.bankrupt || (gp != null && gp.account == a)) {
+            Msg.send(p, "<bad>Darauf kannst du nicht wetten.");
+            return;
+        }
+        Bet old = bets.get(id);
+        if (old != null && old.account() != a.id) {
+            Msg.send(p, "<bad>Du hast schon auf ein anderes Konto gewettet.");
+            return;
+        }
+        long max = plugin.getConfig().getLong("betting.max", 500);
+        long now = old == null ? 0 : old.amount();
+        long add = Math.min(amount, max - now);
+        if (add <= 0) {
+            Msg.send(p, "<bad>Höchsteinsatz: " + max + " Coins.");
+            return;
+        }
+        plugin.coins().spend(id, add, "Monopoly-Wette", ok -> {
+            if (!ok) {
+                Msg.send(p, "<bad>Dafür reichen deine Coins nicht.");
+                return;
+            }
+            if (!betsOpen()) {
+                plugin.coins().add(id, add, "Monopoly-Wette zurück");
+                Msg.send(p, "<bad>Wetten sind schon geschlossen – Coins zurück.");
+                return;
+            }
+            Bet cur = bets.get(id);
+            bets.put(id, new Bet(a.id, (cur == null ? 0 : cur.amount()) + add));
+            broadcast("<txt>" + Msg.esc(p.getName()) + " <mut>wettet <acc>" + add + " Coins <mut>auf " + a.display() + "<mut>.");
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 1.4f);
+            if (p.getOpenInventory().getTopInventory().getHolder() instanceof de.crafterteam.monopoly.util.Gui g && "bets".equals(g.kind()))
+                Menus.bets(p, this);
+        });
+    }
+
+    /** Topf aufteilen: wer auf den Sieger gesetzt hat, teilt den Topf (mindestens 1,5× Einsatz) */
+    private void payBets(Account winner) {
+        if (bets.isEmpty()) return;
+        long pool = betPool(null), onWinner = winner == null ? 0 : betPool(winner);
+        for (Map.Entry<UUID, Bet> e : bets.entrySet()) {
+            UUID id = e.getKey();
+            Bet b = e.getValue();
+            Player p = Bukkit.getPlayer(id);
+            if (winner == null || onWinner == 0) {
+                plugin.coins().add(id, b.amount(), "Monopoly-Wette zurück");
+                if (p != null) Msg.send(p, "<mut>Niemand hat richtig getippt – deine <txt>" + b.amount() + " Coins <mut>kommen zurück.");
+            } else if (b.account() == winner.id) {
+                long win = Math.max(b.amount() * pool / onWinner, b.amount() * 3 / 2);
+                plugin.coins().add(id, win, "Monopoly-Wette gewonnen");
+                if (p != null) Msg.send(p, "<ok><bold>Wette gewonnen!</bold> <acc>+" + win + " Coins");
+            } else if (p != null) Msg.send(p, "<bad>Wette verloren <mut>(" + b.amount() + " Coins).");
+        }
+        bets.clear();
+    }
+
+    /** Server-Stopp: Wetten zurückzahlen */
+    private void refundBets() {
+        for (Map.Entry<UUID, Bet> e : bets.entrySet()) plugin.coins().add(e.getKey(), e.getValue().amount(), "Monopoly-Wette zurück");
+        bets.clear();
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Handelsangebote von Bots
+    // ══════════════════════════════════════════════════════════════
+
+    void botPropose(Trade t) {
+        if (offer != null || t.validate(this) != null) return;
+        Player target = null;
+        for (GamePlayer gp : t.to.members) if (gp.online() && !gp.bot) target = gp.player();
+        if (target == null) return;
+        offer = t;
+        Player tp = target;
+        broadcast(t.from.display() + " <mut>macht " + t.to.display() + " <mut>ein Handelsangebot.");
+        Msg.title(tp, "<acc><bold>Handelsangebot", "<txt>von " + t.from.display(), 40);
+        tp.playSound(tp.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 1f, 1f);
+        Menus.review(tp, this, t);
+        refreshHotbars();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (offer == t) cancelOffer();
+        }, 20L * 30);
+    }
+
+    /** Offenes Angebot zurückziehen (Zugwechsel/Ablauf) */
+    private void cancelOffer() {
+        Trade t = offer;
+        if (t == null) return;
+        offer = null;
+        for (GamePlayer gp : t.to.members) {
+            Player tp = gp.player();
+            if (tp == null) continue;
+            if (tp.getOpenInventory().getTopInventory().getHolder() instanceof de.crafterteam.monopoly.util.Gui g && "review".equals(g.kind()))
+                tp.closeInventory();
+            Msg.send(tp, "<mut>Das Handelsangebot von " + t.from.display() + " <mut>ist abgelaufen.");
+        }
+        broadcastTo(t.from, "<mut>Dein Angebot ist abgelaufen.");
+        refreshHotbars();
     }
 
     /** Kamera fliegt mit der eigenen Figur (Profil-Einstellung); zurück an den alten Platz danach */
@@ -2130,6 +2373,7 @@ public final class Game {
 
     /** Server stoppt / Arena wird zurückgesetzt */
     public void shutdown() {
+        if (phase != Phase.OVER) refundBets();
         phase = Phase.OVER;
         if (ticker != null) ticker.cancel();
         if (auction != null) auction.cancel();

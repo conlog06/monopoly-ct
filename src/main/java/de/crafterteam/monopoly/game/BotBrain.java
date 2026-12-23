@@ -40,7 +40,10 @@ final class BotBrain {
             }
             case DEBT -> g.botDebt();
             case END -> {
+                // eigenes Angebot offen → auf Antwort warten
+                if (g.offer() != null && g.offer().from == bot.account) return;
                 develop(g, bot);
+                if (maybeOffer(g, bot)) return;
                 g.botEnd(bot);
             }
             default -> {
@@ -85,6 +88,31 @@ final class BotBrain {
             options.sort(Comparator.comparingInt((Field f) -> -f.group().houseCost).thenComparingInt(f -> g.houses(f.index())));
             if (!g.botBuild(bot, options.get(0))) return;
         }
+    }
+
+    /**
+     * Bot bietet einem echten Spieler Geld für die eine Straße, die ihm zur Farbgruppe fehlt
+     * (höchstens alle 3 Runden). @return true, wenn ein Angebot läuft
+     */
+    static boolean maybeOffer(Game g, GamePlayer bot) {
+        if (g.offer() != null || g.round() - bot.lastOfferRound < 3) return false;
+        Account a = bot.account;
+        for (Field f : BoardData.ownable()) {
+            if (f.group() == null || !f.group().buildable()) continue;
+            Account o = g.owner(f.index());
+            if (o == null || o == a || o.bankrupt || o.botOnly() || !o.anyOnline() || g.mortgaged(f.index())) continue;
+            if (!completes(g, a, f)) continue;
+            long price = Math.min(Math.round(f.price() * 1.6 / 10.0) * 10, a.money - RESERVE);
+            if (price < f.price() * 1.2) continue;
+            Trade t = new Trade(a, o);
+            t.take.add(f.index());
+            t.giveMoney = price;
+            if (t.validate(g) != null) continue;
+            bot.lastOfferRound = g.round();
+            g.botPropose(t);
+            return g.offer() == t;
+        }
+        return false;
     }
 
     /** Jede Sekunde während einer Auktion */

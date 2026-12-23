@@ -303,6 +303,11 @@ public final class Menus {
                 "<mut>Gefängnis-frei-Karten: <txt>" + a.jailCards), null);
         g.set(50, Items.make(game.mayManage(p) ? Material.LIME_DYE : Material.GRAY_DYE, null,
                 game.mayManage(p) ? "<ok>Du kannst gerade bauen & verwalten" : "<mut>Verwalten nur in deinem Zug"), null);
+        if (game.loansEnabled())
+            g.set(46, Items.make(Material.GOLD_BLOCK, null, "<acc><bold>Bankkredit",
+                    a.loan > 0 ? "<mut>Offen: <bad>" + Msg.money(a.loan) : "<mut>Bis zu <txt>" + Msg.money(game.loanMax()) + " <mut>leihen",
+                    a.loan > 0 ? "<mut>Fällig in Runde <txt>" + a.loanDue : "<mut>Zinsen <txt>" + game.loanInterest() + "% <mut>· " + game.loanRounds() + " Runden"),
+                    q -> loan(q, game));
         if (game.debt() != null && game.accountTurn(p))
             g.set(53, Items.make(Material.PAPER, null, "<bad><bold>Zurück zu den Schulden"), q -> debt(q, game));
         g.open(p);
@@ -329,7 +334,7 @@ public final class Menus {
             });
             String sellWhy = game.canSell(a, f);
             g.set(13, sellWhy == null && may
-                    ? Items.make(Material.ORANGE_CONCRETE, null, "<acc><bold>Gebäude verkaufen", "<mut>Erlös: <txt>" + Msg.money(f.houseCost() / 2))
+                    ? Items.make(Material.ORANGE_CONCRETE, null, "<acc><bold>Gebäude verkaufen", "<mut>Erlös: <txt>" + Msg.money((game.houses(f.index()) >= 6 ? f.houseCost() * 2 : f.houseCost()) / 2))
                     : Items.make(Material.GRAY_CONCRETE, null, "<dim>Gebäude verkaufen", "<bad>" + (may ? sellWhy : "Nur in deinem Zug")), q -> {
                 game.sell(q, f);
                 property(q, game, f);
@@ -475,6 +480,71 @@ public final class Menus {
         g.set(48, Items.make(Material.LIME_CONCRETE, null, "<ok><bold>Annehmen"), q -> game.answer(q, true));
         g.set(50, Items.make(Material.RED_CONCRETE, null, "<bad><bold>Ablehnen"), q -> game.answer(q, false));
         g.set(49, Items.make(Material.PAPER, null, "<acc>Angebot", "<txt>" + t.summary(), "<dim>Läuft nach 30 s ab"), null);
+        g.open(p);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Bankkredit
+    // ══════════════════════════════════════════════════════════════
+
+    public static void loan(Player p, Game game) {
+        GamePlayer gp = game.player(p.getUniqueId());
+        if (gp == null) return;
+        Account a = gp.account;
+        boolean may = game.mayManage(p);
+        Gui g = new Gui("loan", 3, "<acc><bold>Bankkredit");
+        g.fill();
+        if (a.loan > 0) {
+            g.set(13, may && a.money >= a.loan
+                    ? Items.glow(Items.make(Material.LIME_CONCRETE, null, "<ok><bold>Zurückzahlen: " + Msg.money(a.loan), "<mut>Fällig in Runde <txt>" + a.loanDue), true)
+                    : Items.make(Material.GRAY_CONCRETE, null, "<dim>Zurückzahlen: " + Msg.money(a.loan),
+                    may ? "<bad>Zu wenig Geld" : "<bad>Nur in deinem Zug", "<mut>Fällig in Runde <txt>" + a.loanDue,
+                    "<dim>Wird dann automatisch abgebucht"), q -> {
+                game.repayLoan(q);
+                loan(q, game);
+            });
+        } else {
+            long max = game.loanMax();
+            long[] amounts = {Math.min(100, max), Math.min(250, max), max};
+            int[] slots = {11, 13, 15};
+            for (int k = 0; k < 3; k++) {
+                long amt = amounts[k];
+                if (k > 0 && amt == amounts[k - 1]) continue;
+                g.set(slots[k], may ? Items.make(Material.GOLD_INGOT, null, "<acc><bold>" + Msg.money(amt) + " leihen",
+                                "<mut>Zurück: <txt>" + Msg.money(game.loanRepay(amt)), "<mut>in <txt>" + game.loanRounds() + " <mut>Runden (automatisch)")
+                        : Items.make(Material.GRAY_DYE, null, "<dim>" + Msg.money(amt) + " leihen", "<bad>Nur in deinem Zug"), q -> {
+                    game.takeLoan(q, amt);
+                    manage(q, game);
+                });
+            }
+        }
+        g.set(22, Items.make(Material.ARROW, null, "<mut>Zurück"), q -> manage(q, game));
+        g.open(p);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Wetten (Zuschauer)
+    // ══════════════════════════════════════════════════════════════
+
+    public static void bets(Player p, Game game) {
+        Gui g = new Gui("bets", 3, "<acc><bold>Wetten auf den Sieger");
+        g.fill();
+        Game.Bet mine = game.bet(p.getUniqueId());
+        g.set(4, Items.make(Material.GOLD_BLOCK, null, "<acc><bold>Wett-Topf: " + game.betPool(null) + " Coins",
+                game.betsOpen() ? "<ok>Offen bis Runde " + game.betsUntil() : "<bad>Geschlossen",
+                mine == null ? "<mut>Du hast noch nicht gewettet" : "<mut>Dein Einsatz: <txt>" + mine.amount() + " Coins",
+                "<dim>Richtig getippt = Anteil am Topf (min. 1,5×)"), null);
+        int slot = 10;
+        for (Account a : game.accounts()) {
+            if (a.bankrupt || slot > 16) continue;
+            boolean onIt = mine != null && mine.account() == a.id;
+            g.set(slot++, Items.glow(Items.make(a.color.wool, null, a.display(),
+                    "<mut>Vermögen: <txt>" + Msg.money(game.worth(a)),
+                    "<mut>Gesetzt: <txt>" + game.betPool(a) + " Coins",
+                    onIt ? "<ok>Deine Wette: " + mine.amount() + " Coins" : "",
+                    "<acc>Linksklick: +10 · Rechtsklick: +50"), onIt), q -> game.placeBet(q, a, Gui.right ? 50 : 10));
+        }
+        g.set(22, Items.make(Material.BARRIER, null, "<mut>Schließen"), q -> q.closeInventory());
         g.open(p);
     }
 

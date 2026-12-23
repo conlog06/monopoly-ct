@@ -54,6 +54,20 @@ money:
   symbol: 'M'
   go-salary: 200
   jail-fine: 50
+  # Bankkredit im Besitz-Menü (einer pro Konto, wird nach X Runden automatisch abgebucht)
+  loan:
+    enabled: true
+    max: 500
+    interest-percent: 20
+    rounds: 5
+
+# ── Wetten ─────────────────────────────────────────────────
+# Zuschauer und ausgeschiedene Spieler setzen Netzwerk-Coins auf den Sieger
+betting:
+  enabled: true
+  # bis einschließlich dieser Runde
+  until-round: 3
+  max: 500
 
 # ── Spielmodi ──────────────────────────────────────────────
 modes:
