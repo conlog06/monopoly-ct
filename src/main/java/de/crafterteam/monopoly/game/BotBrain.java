@@ -103,19 +103,21 @@ final class BotBrain {
         }
     }
 
-    /** Handelsangebot an einen Bot: annehmen, wenn er klar mehr bekommt als er hergibt */
-    static boolean acceptTrade(Game g, Trade t) {
+    /** Handelsangebot an einen Bot: 0 = annehmen, >0 = so viel Geld fehlt noch, -1 = nein (Reserve). */
+    static long tradeGap(Game g, Trade t) {
         Account bot = t.to, other = t.from;
         double get = t.giveMoney, give = t.takeMoney;
         for (int i : t.give) get += value(g, bot, i);
         for (int i : t.take) {
             give += value(g, bot, i);
-            // nie eine Gruppe für den anderen vervollständigen
+            // gibt er dem anderen die letzte Straße einer Gruppe, will er einen Aufpreis
             Field f = BoardData.get(i);
-            if (f.group() != null && f.group() != ColorGroup.UTILITY && missingOneAfter(g, other, t, f)) give += f.price() * 3;
+            if (f.group() != null && f.group() != ColorGroup.UTILITY && missingOneAfter(g, other, t, f)) give += f.price() * 1.5;
         }
-        if (bot.money - t.takeMoney < RESERVE / 2) return false;
-        return get >= give * 1.2 && get > 0;
+        if (bot.money + t.giveMoney - t.takeMoney < RESERVE / 2) return -1;
+        double need = give * 1.1 - get;
+        if (need <= 0 && (get > 0 || give == 0)) return 0;
+        return Math.max(10, (long) Math.ceil(need / 10.0) * 10);
     }
 
     private static double value(Game g, Account a, int i) {

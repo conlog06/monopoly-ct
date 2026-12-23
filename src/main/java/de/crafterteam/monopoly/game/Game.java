@@ -1483,9 +1483,13 @@ public final class Game {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (offer != t) return;
                 offer = null;
-                boolean yes = BotBrain.acceptTrade(this, t);
-                if (yes && t.validate(this) == null) execute(t);
-                else broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt dein Angebot ab.");
+                long gap = BotBrain.tradeGap(this, t);
+                String why = t.validate(this);
+                if (gap == 0 && why == null) execute(t);
+                else if (why != null) broadcastTo(t.from, "<bad>Handel nicht mehr möglich: " + why);
+                else if (gap < 0) broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt ab – zu wenig Geld übrig.");
+                else broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt ab. <mut>Mit <acc>" + Msg.money(gap)
+                        + " <mut>mehr würde er zusagen.");
                 refreshHotbars();
             }, 50L);
             return;
