@@ -635,7 +635,7 @@ public final class Game {
         if (phase == Phase.OVER) return;
         int sum = a + b;
         lastDice = sum + (speed >= 1 && speed <= 3 ? speed : 0);
-        broadcast(gp.display() + " <mut>würfelt <txt>" + BoardView.face(a) + " " + BoardView.face(b)
+        broadcast(gp.display() + " <mut>würfelt <txt>" + BoardView.face(a) + " + " + BoardView.face(b)
                 + (speed > 0 ? " <mut>+ " + (speed <= 3 ? "<info>" + speed : speed <= 5 ? "<acc>Mr. Monopoly" : "<pri>Bus") : "")
                 + (dbl ? " <acc>(Pasch)" : ""));
         if (gp.jailed) {

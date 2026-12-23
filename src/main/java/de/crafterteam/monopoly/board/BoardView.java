@@ -190,8 +190,16 @@ public final class BoardView {
         return it;
     }
 
-    /** Drehung, bei der Augenzahl n oben liegt (Modell: oben 1, Nord 2, Ost 3, West 4, Süd 5, unten 6) */
-    private static Quaternionf showing(int n) {
+    /**
+     * Drehung, bei der Augenzahl n oben liegt (Modell: oben 1, Nord 2, Ost 3, West 4, Süd 5, unten 6).
+     * Item-Displays drehen das Modell intern um 180° um Y (Ost↔West, Nord↔Süd) – das wird hier rausgerechnet.
+     * Dazu eine zufällige Drehung um die Hochachse, damit die Würfel nicht immer gleich stehen.
+     */
+    private static Quaternionf showing(int n, float yaw) {
+        return new Quaternionf().rotateY(yaw).mul(upFace(n)).rotateY((float) Math.PI);
+    }
+
+    private static Quaternionf upFace(int n) {
         float q = (float) Math.PI / 2;
         return switch (n) {
             case 2 -> new Quaternionf().rotateX(q);
@@ -458,10 +466,9 @@ public final class BoardView {
 
     // ── Würfel ───────────────────────────────────────────────────
 
-    private static final String FACES = "⚀⚁⚂⚃⚄⚅";
-
+    /** Augenzahl als Text (die ⚀–⚅-Zeichen hat die Minecraft-Schrift nicht → wurden zu Kästchen) */
     public static String face(int n) {
-        return n >= 1 && n <= 6 ? String.valueOf(FACES.charAt(n - 1)) : "?";
+        return n >= 1 && n <= 6 ? String.valueOf(n) : "?";
     }
 
     private Location centerLoc() {
@@ -489,7 +496,7 @@ public final class BoardView {
                         d.setTransformation(cube(size, new Quaternionf().rotateXYZ(r.nextFloat() * 6.28f, r.nextFloat() * 6.28f, r.nextFloat() * 6.28f)));
                     }
                     if (diceText != null && diceText.isValid())
-                        diceText.text(Msg.mm("<txt>" + face(r.nextInt(1, 7)) + " " + face(r.nextInt(1, 7))));
+                        diceText.text(Msg.mm("<mut>" + face(r.nextInt(1, 7)) + " + " + face(r.nextInt(1, 7))));
                     world.playSound(c, Sound.BLOCK_BAMBOO_WOOD_HIT, 0.7f, 1.2f + t * 0.1f);
                     t++;
                     return;
@@ -501,10 +508,10 @@ public final class BoardView {
                     if (d == null || !d.isValid()) continue;
                     d.setInterpolationDelay(0);
                     d.setInterpolationDuration(4);
-                    d.setTransformation(cube(size, showing(value)));
+                    d.setTransformation(cube(size, showing(value, (r.nextInt(4) * 90 + r.nextInt(-20, 21)) * (float) Math.PI / 180f)));
                 }
                 if (diceText != null && diceText.isValid())
-                    diceText.text(Msg.mm("<acc><bold>" + face(a) + " " + face(b) + "</bold> <txt>= " + (a + b) + (extra == null ? "" : "  " + extra)));
+                    diceText.text(Msg.mm("<acc><bold>" + face(a) + " <mut>+</mut> " + face(b) + "</bold> <txt>= " + (a + b) + (extra == null ? "" : "  " + extra)));
                 world.playSound(c, Sound.BLOCK_NOTE_BLOCK_BELL, 0.9f, 1.6f);
                 done.run();
             }
