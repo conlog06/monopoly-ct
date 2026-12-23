@@ -51,7 +51,8 @@ public final class TabList implements Listener {
     }
 
     private boolean enabled() {
-        return plugin.getConfig().getBoolean("tablist.enabled", true);
+        // auf einem gemeinsamen Server mit dem Turnier-Plugin gehört die Tab-Liste nicht Monopoly
+        return plugin.getConfig().getBoolean("tablist.enabled", true) && !de.crafterteam.monopoly.util.TurnierHook.shared();
     }
 
     public void updateAll() {
