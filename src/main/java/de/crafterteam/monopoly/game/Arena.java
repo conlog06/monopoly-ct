@@ -756,6 +756,17 @@ public final class Arena {
     /** Vom Spiel nach dem Ende aufgerufen */
     void finished(Game g, Account winner, Map<Account, Long> worth) {
         state = State.ENDING;
+        // Turnier-System: Platzierung des Kontos, gewonnene Minigames als Ziel
+        if (de.crafterteam.monopoly.util.TurnierHook.active()) {
+            de.crafterteam.monopoly.util.TurnierHook.Result report = de.crafterteam.monopoly.util.TurnierHook.result("monopoly");
+            int last = g.accounts().size();
+            for (Account a : g.accounts()) {
+                for (GamePlayer gp : a.members) {
+                    if (!gp.bot) report.add(gp.id, gp.name, a.place > 0 ? a.place : last, 0, gp.minigamesWon);
+                }
+            }
+            report.send();
+        }
         plugin.rewards().gameOver(this, g, winner, worth);
         Bukkit.getScheduler().runTaskLater(plugin, plugin.arenas()::updateLeaderboards, 60L);
         for (Player p : online()) de.crafterteam.monopoly.gui.Hotbar.spectator(p);
