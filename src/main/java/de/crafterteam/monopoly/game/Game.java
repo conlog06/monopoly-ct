@@ -1484,9 +1484,9 @@ public final class Game {
                 if (offer != t) return;
                 offer = null;
                 long gap = BotBrain.tradeGap(this, t);
-                String why = t.validate(this);
-                if (gap == 0 && why == null) execute(t);
-                else if (why != null) broadcastTo(t.from, "<bad>Handel nicht mehr möglich: " + why);
+                String bad = t.validate(this);
+                if (gap == 0 && bad == null) execute(t);
+                else if (bad != null) broadcastTo(t.from, "<bad>Handel nicht mehr möglich: " + bad);
                 else if (gap < 0) broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt ab – zu wenig Geld übrig.");
                 else broadcastTo(t.from, "<bad>" + t.to.display() + " <bad>lehnt ab. <mut>Mit <acc>" + Msg.money(gap)
                         + " <mut>mehr würde er zusagen.");
