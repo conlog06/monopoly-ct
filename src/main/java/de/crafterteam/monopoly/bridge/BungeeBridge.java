@@ -56,12 +56,14 @@ public final class BungeeBridge implements PluginMessageListener {
     }
 
     public boolean lobbyConfigured() {
+        if (de.crafterteam.monopoly.util.TurnierHook.shared()) return true;   // gemeinsamer Server: "Lobby" = Turnier-Lobby
         String s = plugin.getConfig().getString("network.lobby-server", "");
         return s != null && !s.isBlank();
     }
 
     /** Spieler auf den Lobby-Server schicken. @return false, wenn kein Lobby-Server eingetragen ist */
     public boolean toLobby(Player p) {
+        if (de.crafterteam.monopoly.util.TurnierHook.shared()) return de.crafterteam.monopoly.util.TurnierHook.toLobby(p);
         if (!lobbyConfigured()) return false;
         String server = plugin.getConfig().getString("network.lobby-server");
         try (ByteArrayOutputStream bytes = new ByteArrayOutputStream(); DataOutputStream out = new DataOutputStream(bytes)) {

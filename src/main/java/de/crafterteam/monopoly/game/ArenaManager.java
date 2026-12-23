@@ -207,6 +207,7 @@ public final class ArenaManager {
     public boolean join(Player p, Arena a) {
         Arena cur = arena(p);
         if (cur == a && a != null) return true;
+        if (cur == null && de.crafterteam.monopoly.util.TurnierHook.shared()) GameListener.sendPack(plugin, p);
         if (cur != null) cur.leave(p, false);
         if (a == null) a = best(p);
         if (a == null) {
@@ -236,6 +237,8 @@ public final class ArenaManager {
     public void onJoin(Player p) {
         Arena running = arenaOf(p.getUniqueId());
         if (running != null && running.rejoin(p)) return;
+        // gemeinsamer Server mit dem Turnier-Plugin: Spieler bleiben, wo sie sind, bis sie beitreten
+        if (de.crafterteam.monopoly.util.TurnierHook.shared()) return;
         if (!plugin.getConfig().getBoolean("players.auto-join", true)) {
             p.teleport(arenas.isEmpty() ? world.getSpawnLocation() : arenas.get(0).view().spawn());
             return;

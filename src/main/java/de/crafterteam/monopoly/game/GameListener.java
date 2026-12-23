@@ -67,10 +67,11 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
-        e.joinMessage(null);
+        boolean shared = de.crafterteam.monopoly.util.TurnierHook.shared();
+        if (!shared) e.joinMessage(null);
         plugin.db().onJoin(p);
         plugin.profiles().load(p);
-        sendPack(p);
+        if (!shared) sendPack(plugin, p);   // gemeinsamer Server: Pack erst beim Beitritt
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
             plugin.arenas().onJoin(p);
@@ -79,7 +80,7 @@ public final class GameListener implements Listener {
     }
 
     /** Netzwerk-Pack (gleiche ID wie das LobbySystem → ersetzt statt doppelt) */
-    private void sendPack(Player p) {
+    public static void sendPack(Monopoly plugin, Player p) {
         String url = plugin.getConfig().getString("resource-pack.url", "");
         if (url == null || url.isBlank()) return;
         String sha = plugin.getConfig().getString("resource-pack.sha1", "");
@@ -97,7 +98,7 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
-        e.quitMessage(null);
+        if (!de.crafterteam.monopoly.util.TurnierHook.shared()) e.quitMessage(null);
         plugin.arenas().onQuit(p);
         plugin.db().onQuit(p);
         plugin.profiles().unload(p);
@@ -360,6 +361,7 @@ public final class GameListener implements Listener {
         Arena arena = plugin.arenas().arenaOf(source.getUniqueId());
         if (arena == null) for (Arena a : plugin.arenas().all()) if (a.contains(source)) arena = a;
         Arena own = arena;
+        if (own == null && de.crafterteam.monopoly.util.TurnierHook.shared()) return;   // gemeinsamer Server: Chat außerhalb von Monopoly nicht anfassen
         e.viewers().removeIf(v -> v instanceof Player viewer && plugin.arenas().arena(viewer) != own);
         Component prefix = plugin.ranks().prefix(source), name = plugin.ranks().name(source), suffix = plugin.ranks().suffix(source);
         Game g = own == null ? null : own.game();
