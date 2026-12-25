@@ -2585,7 +2585,8 @@ public final class Game {
 
     private void timeout(GamePlayer c) {
         Player p = c.player();
-        if (!c.bot && !c.afk && c.online() && plugin.getConfig().getBoolean("players.afk-bot", true)) {
+        // nur wer gar nicht gewürfelt hat, gilt als AFK (Zugende vergessen ist normal)
+        if (phase == Phase.ROLL && !c.bot && !c.afk && c.online() && plugin.getConfig().getBoolean("players.afk-bot", true)) {
             c.afk = true;
             broadcast(c.display() + " <mut>scheint AFK zu sein – <info>ein Bot spielt weiter<mut>, bis er zurück ist.");
             if (p != null) Msg.title(p, "<bad><bold>AFK?", "<mut>Ein Bot spielt für dich – klick ein Item, um zu übernehmen", 80);
