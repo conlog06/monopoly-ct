@@ -9,7 +9,8 @@ public enum Rule {
     NO_JAIL_RENT("Keine Miete aus dem Knast", Material.IRON_BARS, "Wer im Gefängnis sitzt, kassiert keine Miete"),
     NO_AUCTION("Keine Auktionen", Material.BARRIER, "Nicht gekaufte Felder bleiben bei der Bank"),
     RICH_START("Reicher Start", Material.GOLD_BLOCK, "+500 Startgeld für alle"),
-    FREE_BUILD("Freies Bauen", Material.BRICKS, "Häuser ohne „gleichmäßig bauen“-Regel");
+    FREE_BUILD("Freies Bauen", Material.BRICKS, "Häuser ohne „gleichmäßig bauen“-Regel"),
+    RAIL_TRAVEL("Schnellbahn", Material.RAIL, "Auf einem Bahnhof gelandet? Für 50 zu einem anderen Bahnhof fahren");
 
     public final String label;
     public final Material icon;

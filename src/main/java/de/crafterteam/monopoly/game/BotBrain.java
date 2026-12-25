@@ -95,7 +95,7 @@ final class BotBrain {
      * (höchstens alle 3 Runden). @return true, wenn ein Angebot läuft
      */
     static boolean maybeOffer(Game g, GamePlayer bot) {
-        if (g.offer() != null || g.round() - bot.lastOfferRound < 3) return false;
+        if (!bot.bot || g.offer() != null || g.round() - bot.lastOfferRound < 3) return false;
         Account a = bot.account;
         for (Field f : BoardData.ownable()) {
             if (f.group() == null || !f.group().buildable()) continue;
@@ -134,7 +134,8 @@ final class BotBrain {
     /** Handelsangebot an einen Bot: 0 = annehmen, >0 = so viel Geld fehlt noch, -1 = nein (Reserve). */
     static long tradeGap(Game g, Trade t) {
         Account bot = t.to, other = t.from;
-        double get = t.giveMoney, give = t.takeMoney;
+        // Mietfreiheit: bekommen ≈ 30 je Runde wert, gewähren kostet ≈ 40 je Runde
+        double get = t.giveMoney + t.giveFree * 30.0, give = t.takeMoney + t.takeFree * 40.0;
         for (int i : t.give) get += value(g, bot, i);
         for (int i : t.take) {
             give += value(g, bot, i);

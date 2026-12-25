@@ -13,6 +13,8 @@ public final class Trade {
     public final Account from, to;
     public final Set<Integer> give = new TreeSet<>(), take = new TreeSet<>();
     public long giveMoney, takeMoney;
+    /** Runden Mietfreiheit: giveFree = from gewährt to, takeFree = to gewährt from */
+    public int giveFree, takeFree;
 
     public Trade(Account from, Account to) {
         this.from = from;
@@ -22,7 +24,7 @@ public final class Trade {
     /** null = gültig */
     public String validate(Game g) {
         if (from.bankrupt || to.bankrupt) return "Ein Konto ist bankrott.";
-        if (give.isEmpty() && take.isEmpty() && giveMoney == 0 && takeMoney == 0) return "Das Angebot ist leer.";
+        if (give.isEmpty() && take.isEmpty() && giveMoney == 0 && takeMoney == 0 && giveFree == 0 && takeFree == 0) return "Das Angebot ist leer.";
         for (int i : give) {
             if (g.owner(i) != from) return BoardData.get(i).name() + " gehört nicht mehr " + from.name + ".";
             if (built(g, i)) return "Auf der Farbgruppe von " + BoardData.get(i).name() + " stehen Häuser.";
@@ -46,19 +48,26 @@ public final class Trade {
     public String summary() {
         StringBuilder sb = new StringBuilder();
         sb.append(from.color.tag()).append(from.name).append(" <mut>gibt ");
-        part(sb, give, giveMoney);
+        part(sb, give, giveMoney, giveFree);
         sb.append(" <mut>– ").append(to.color.tag()).append(to.name).append(" <mut>gibt ");
-        part(sb, take, takeMoney);
+        part(sb, take, takeMoney, takeFree);
         return sb.toString();
     }
 
-    private static void part(StringBuilder sb, Set<Integer> fields, long money) {
+    private static void part(StringBuilder sb, Set<Integer> fields, long money, int free) {
         boolean any = false;
         for (int i : fields) {
             sb.append(any ? "<mut>, " : "").append(BoardData.get(i).display());
             any = true;
         }
-        if (money > 0) sb.append(any ? "<mut>, " : "").append("<acc>").append(Msg.money(money));
-        else if (!any) sb.append("<dim>nichts");
+        if (money > 0) {
+            sb.append(any ? "<mut>, " : "").append("<acc>").append(Msg.money(money));
+            any = true;
+        }
+        if (free > 0) {
+            sb.append(any ? "<mut>, " : "").append("<info>").append(free).append(free == 1 ? " Runde" : " Runden").append(" mietfrei");
+            any = true;
+        }
+        if (!any) sb.append("<dim>nichts");
     }
 }

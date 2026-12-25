@@ -33,6 +33,16 @@ Begehbares 37×37-Brett mit hüpfenden Figuren, Häusern und Hotels als Display-
 - **Zuschauer-Wetten**: Zuschauer und Ausgeschiedene setzen bis Runde 3 Netzwerk-Coins auf den Sieger, richtige Tipps teilen den Topf (mind. 1,5×) (`betting`)
 - **Bots machen Angebote**: fehlt einem Bot genau eine Straße zur Farbgruppe, bietet er dem Besitzer Geld dafür
 - **Auszeichnungen am Spielende**: Mietkönig, Großzahler, Bauherr, Einkaufsbummel, Minigame-Ass + persönliche Bilanz
+- **Bot-Vertretung**: wer AFK ist oder rausfliegt, wird von einem Bot vertreten, bis er wieder etwas tut (`players.afk-bot`)
+- **Mietfreiheit im Handel**: bis zu 5 Runden „keine Miete“ anbieten oder fordern (Uhr-Items im Handelsmenü)
+- **Hausregel Schnellbahn**: auf einem Bahnhof gelandet → für 50 zu einem anderen Bahnhof fahren (`RAIL_TRAVEL`)
+- **Glücksrad** im Chaos-Modus statt mancher Karte (`modes.CHAOS.wheel-chance`)
+- **Neue Minigames**: TNT-Run, Wortsalat, Schätzfrage
+- **Ranked**: ELO je Quartal, Stufen Bronze → Monopol-König, `/mono rang`, `/mono rangliste`, Coins zum Saisonende (`ranked`)
+- **Kosmetik**: Häuser-Skins (Holz, Quarz, Eis, Nether, Gold) und Lauf-Spuren im Coin-Shop
+- **Vermögensverlauf** am Spielende als Karte in der Hotbar
+- **Zuschauer-Kamera**: Enderauge → folgt dem Spieler am Zug, Schleichen beendet
+- **Winter-Event** (Dez–Feb): Schnee über dem Brett, Weihnachtskarten, Winter-Figuren (`events.winter`)
 
 ## Maps
 

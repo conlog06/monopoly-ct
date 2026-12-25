@@ -32,6 +32,7 @@ public final class Monopoly extends JavaPlugin {
     private TabList tab;
     private Profiles profiles;
     private Progress progress;
+    private de.crafterteam.monopoly.stats.Ranked ranked;
 
     @Override
     public void onEnable() {
@@ -49,6 +50,7 @@ public final class Monopoly extends JavaPlugin {
         tab = new TabList(this);
         profiles = new Profiles(this);
         progress = new Progress(this);
+        ranked = new de.crafterteam.monopoly.stats.Ranked(this);
 
         db.start();
         bungee.start();
@@ -58,6 +60,7 @@ public final class Monopoly extends JavaPlugin {
         tab.start();
         profiles.start();
         progress.start();
+        ranked.start();
 
         getServer().getPluginManager().registerEvents(new GameListener(this), this);
         getServer().getPluginManager().registerEvents(tab, this);
@@ -89,6 +92,10 @@ public final class Monopoly extends JavaPlugin {
     public void reload() {
         reloadConfig();
         Msg.symbol(getConfig().getString("money.symbol", "M"));
+    }
+
+    public de.crafterteam.monopoly.stats.Ranked ranked() {
+        return ranked;
     }
 
     public NetworkDb db() {

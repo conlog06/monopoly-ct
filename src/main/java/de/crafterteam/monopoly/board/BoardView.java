@@ -278,7 +278,15 @@ public final class BoardView {
     }
 
     /** 0–4 Häuser, 5 = Hotel, 6 = Wolkenkratzer (Mega) */
+    private static final Material[] DEFAULT_SKIN = {Material.LIME_CONCRETE, Material.GREEN_TERRACOTTA, Material.RED_CONCRETE, Material.RED_TERRACOTTA};
+
     public void houses(int field, int count) {
+        houses(field, count, DEFAULT_SKIN);
+    }
+
+    /** @param skin Wand Haus, Dach Haus, Wand Hotel, Dach Hotel */
+    public void houses(int field, int count, Material[] skin) {
+        if (skin == null || skin.length < 4) skin = DEFAULT_SKIN;
         List<Entity> old = houses.remove(field);
         if (old != null) for (Entity e : old) e.remove();
         if (count <= 0) return;
@@ -297,14 +305,14 @@ public final class BoardView {
         } else if (count == 5) {
             // Hotel: langer roter Bau mit Satteldach
             float along = w * 0.6f, depth = s * 1.4f, height = s * 1.4f;
-            list.add(building(base, Material.RED_CONCRETE, ax ? along : depth, height, ax ? depth : along));
-            list.add(roof(base.clone().add(0, height, 0), Material.RED_TERRACOTTA, depth, along, ax));
+            list.add(building(base, skin[2], ax ? along : depth, height, ax ? depth : along));
+            list.add(roof(base.clone().add(0, height, 0), skin[3], depth, along, ax));
         } else {
             for (int n = 0; n < count; n++) {
                 double[] p = layout.house(field, n);
                 Location l = at(p[0], top(p[0], p[1]), p[1]);
-                list.add(building(l, Material.LIME_CONCRETE, s, s * 0.8f, s));
-                list.add(roof(l.clone().add(0, s * 0.8, 0), Material.GREEN_TERRACOTTA, s, s, ax));
+                list.add(building(l, skin[0], s, s * 0.8f, s));
+                list.add(roof(l.clone().add(0, s * 0.8, 0), skin[1], s, s, ax));
             }
         }
         houses.put(field, list);
@@ -387,6 +395,30 @@ public final class BoardView {
         d.teleport(tokenAt(field, slot, jailed, 0));
     }
 
+    private final Map<UUID, Particle> trails = new HashMap<>();
+
+    /** Lauf-Spur einer Figur (null = keine) */
+    public void trail(UUID id, Particle p) {
+        if (p == null) trails.remove(id);
+        else trails.put(id, p);
+    }
+
+    private void trailAt(UUID id, Location l) {
+        Particle p = trails.get(id);
+        if (p == null) return;
+        double sp = Math.max(0.2, tokenSize() * 0.3);
+        world.spawnParticle(p, l, p == Particle.NOTE || p == Particle.HEART ? 2 : 8, sp, sp * 0.5, sp, 0.01);
+    }
+
+    /** Schneefall über dem Brett (Winter-Event) */
+    public void snow() {
+        int[] b = layout.bounds();
+        double cx = (b[0] + b[2]) / 2.0 + 0.5, cz = (b[1] + b[3]) / 2.0 + 0.5;
+        double rx = (b[2] - b[0]) / 2.0, rz = (b[3] - b[1]) / 2.0;
+        int n = (int) Math.min(400, Math.max(60, rx * rz / 6));
+        world.spawnParticle(Particle.SNOWFLAKE, cx, floorY() + 14, cz, n, rx * 0.6, 5, rz * 0.6, 0.02);
+    }
+
     /** Figur Feld für Feld laufen lassen (vorwärts oder rückwärts) – je Schritt ein Hüpfer. */
     public void walk(UUID id, int from, int steps, int slot, IntConsumer onStep, Runnable done) {
         ItemDisplay d = tokens.get(id);
@@ -419,11 +451,13 @@ public final class BoardView {
                     mid.setYaw(target.getYaw());
                     d.setTeleportDuration(ticksPerStep / 2);
                     d.teleport(mid);
+                    trailAt(id, mid);
                     up = false;
                     return;
                 }
                 d.setTeleportDuration(ticksPerStep / 2);
                 d.teleport(target);
+                trailAt(id, target);
                 world.playSound(target, Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.4f + 0.04f * k);
                 up = true;
                 k++;

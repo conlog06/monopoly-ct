@@ -26,6 +26,8 @@ public final class GamePlayer {
     public long rentPaid, rentEarned;
     /** Bots: Runde des letzten eigenen Handelsangebots */
     public int lastOfferRound = -10;
+    /** AFK erkannt → ein Bot spielt weiter, bis der Spieler wieder etwas tut */
+    public boolean afk;
     /** Zähler dieser Partie (Erfolge wie „3 Hotels in einer Partie“) */
     public final java.util.Map<de.crafterteam.monopoly.profile.Ev, Long> session = new java.util.EnumMap<>(de.crafterteam.monopoly.profile.Ev.class);
 

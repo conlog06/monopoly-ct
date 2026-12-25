@@ -21,6 +21,8 @@ players:
   max: 6
   # Spieler beim Betreten des Servers direkt in eine Arena setzen (eigener Monopoly-Server)
   auto-join: true
+  # Wer AFK ist (Zug-Zeit abgelaufen) oder die Verbindung verliert, wird von einem Bot vertreten
+  afk-bot: true
 
 # Spieler dürfen das Brett nicht verlassen: Abstand zum Brettrand und maximale Höhe über dem Boden (Blöcke)
 border:
@@ -55,11 +57,31 @@ money:
   go-salary: 200
   jail-fine: 50
   # Bankkredit im Besitz-Menü (einer pro Konto, wird nach X Runden automatisch abgebucht)
+  # Hausregel Schnellbahn: Preis für die Fahrt zu einem anderen Bahnhof
+  rail-travel: 50
   loan:
     enabled: true
     max: 500
     interest-percent: 20
     rounds: 5
+
+# ── Ranked ─────────────────────────────────────────────────
+# ELO je Saison – zählt nur öffentliche Partien ohne Bots
+ranked:
+  enabled: true
+  # auto = Quartal (z. B. 2026-Q4), sonst fester Saisonname (dann previous-season für die Belohnung setzen)
+  season: auto
+  previous-season: ''
+  min-players: 2
+  # Partien in der Saison für die Belohnung
+  min-games: 3
+  # Coins am Saisonende je Stufe: Bronze, Silber, Gold, Platin, Diamant, Monopol-König
+  season-rewards: [50, 100, 200, 350, 500, 800]
+
+# ── Saison-Events ──────────────────────────────────────────
+events:
+  # Winter: Schnee, Weihnachtskarten, Winter-Figuren – auto (Dez–Feb), on, off
+  winter: auto
 
 # ── Wetten ─────────────────────────────────────────────────
 # Zuschauer und ausgeschiedene Spieler setzen Netzwerk-Coins auf den Sieger
@@ -100,6 +122,8 @@ modes:
     minigame-rewards: [300, 150, 75]
     # Steuern landen im Frei-Parken-Topf
     free-parking-pot: true
+    # Chance, dass auf Ereignis/Gemeinschaft das Glücksrad statt einer Karte kommt
+    wheel-chance: 0.35
     # genau auf Los = doppeltes Gehalt
     double-go: true
 
@@ -110,7 +134,7 @@ modes:
     start-properties: 0
 
 # ── Hausregeln ─────────────────────────────────────────────
-# Im Wartebereich per Mehrheit abstimmbar: POT, DOUBLE_GO, NO_JAIL_RENT, NO_AUCTION, RICH_START, FREE_BUILD
+# Im Wartebereich per Mehrheit abstimmbar: POT, DOUBLE_GO, NO_JAIL_RENT, NO_AUCTION, RICH_START, FREE_BUILD, RAIL_TRAVEL
 rules:
   # immer aktiv (auf diesem Server)
   always: []
@@ -131,6 +155,7 @@ cards:
 # ── Minigames (Chaos) ──────────────────────────────────────
 # reaktion, kopfrechnen, feldsprint, klickmarathon, geheimzahl, spleef, quiz
 minigames:
+  # reaktion, kopfrechnen, feldsprint, klickmarathon, geheimzahl, spleef, quiz, tntrun, wortsalat, schaetzfrage
   disabled: []
 
 # Quiz-Fragen (leer = eingebaute Fragen). Antworten ohne Groß-/Kleinschreibung und Satzzeichen

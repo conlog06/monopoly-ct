@@ -20,21 +20,32 @@ public enum Token {
     NETHERSTERN("Netherstern", Material.NETHER_STAR, 500),
     LEUCHTFEUER("Leuchtfeuer", Material.BEACON, 600),
     ENDKRISTALL("Endkristall", Material.END_CRYSTAL, 700),
-    DRACHENKOPF("Drachenkopf", Material.DRAGON_HEAD, 800);
+    DRACHENKOPF("Drachenkopf", Material.DRAGON_HEAD, 800),
+    // Winter-Event (nur Dezember–Februar, kostenlos)
+    TANNE("Tannenbaum", Material.SPRUCE_SAPLING, 0, true),
+    SCHNEEBALL("Schneeball", Material.SNOWBALL, 0, true),
+    GESCHENK("Geschenk", Material.RED_SHULKER_BOX, 0, true);
 
     public final String label;
     public final Material item;
     /** 0 = für alle, sonst Preis im Coin-Shop */
     public final int price;
+    /** nur während des Winter-Events wählbar */
+    public final boolean winter;
 
     Token(String label, Material item) {
-        this(label, item, 0);
+        this(label, item, 0, false);
     }
 
     Token(String label, Material item, int price) {
+        this(label, item, price, false);
+    }
+
+    Token(String label, Material item, int price, boolean winter) {
         this.label = label;
         this.item = item;
         this.price = price;
+        this.winter = winter;
     }
 
     /** KOPF darf jeder haben, alle anderen nur einmal pro Runde */

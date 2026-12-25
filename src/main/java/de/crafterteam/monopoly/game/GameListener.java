@@ -77,6 +77,9 @@ public final class GameListener implements Listener {
             plugin.arenas().onJoin(p);
             plugin.tab().update(p);
         }, 2L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) plugin.ranked().claim(p);
+        }, 60L);
     }
 
     /** Netzwerk-Pack (gleiche ID wie das LobbySystem → ersetzt statt doppelt) */
@@ -126,6 +129,7 @@ public final class GameListener implements Listener {
         Arena a = plugin.arenas().arena(p);
         if (a == null) return;
         Game g = a.game();
+        if (g != null) g.active(p);
         switch (tag) {
             case "vote" -> {
                 if (a.fixedMode() == null) Menus.vote(p, a);
@@ -164,6 +168,10 @@ public final class GameListener implements Listener {
             }
             case "decide" -> {
                 if (g != null) g.reopen(p);
+            }
+            case "follow" -> {
+                if (g != null) g.toggleFollow(p);
+                else Msg.bar(p, "<mut>Gerade läuft keine Partie.");
             }
             case "bet" -> {
                 if (g != null) Menus.bets(p, g);
@@ -308,6 +316,7 @@ public final class GameListener implements Listener {
         if (e.getFrom().getBlockX() == to.getBlockX() && e.getFrom().getBlockY() == to.getBlockY() && e.getFrom().getBlockZ() == to.getBlockZ()) return;
         Arena a = plugin.arenas().arena(p);
         if (a == null || a.game() == null) return;
+        a.game().active(p);
         Minigame m = a.game().minigame();
         if (m != null) m.onMove(p, to);
     }
@@ -334,6 +343,18 @@ public final class GameListener implements Listener {
         Arena a = plugin.arenas().arena(p);
         Location to = a != null ? a.view().spawn() : plugin.arenas().world().getSpawnLocation();
         Bukkit.getScheduler().runTask(plugin, () -> p.teleport(to));
+    }
+
+    /** Zuschauer-Kamera: Schleichen löst die Kamera → wieder normal zuschauen */
+    @EventHandler
+    public void onStopSpectating(com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent e) {
+        Player p = e.getPlayer();
+        Arena a = plugin.arenas().arena(p);
+        Game g = a == null ? null : a.game();
+        if (g == null || g.retargeting() || !g.following(p.getUniqueId())) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (p.isOnline() && g.following(p.getUniqueId())) g.stopFollow(p);
+        });
     }
 
     // ── Chat ─────────────────────────────────────────────────────

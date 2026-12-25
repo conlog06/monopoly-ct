@@ -24,6 +24,8 @@ public final class Profile {
     public String title;
     public String dice = "WEISS";
     public String effect = "FEUERWERK";
+    public String house = "HAUS_STANDARD";
+    public String trail = "SPUR_KEINE";
     public boolean camera;
     public int questWeek;
     public boolean loaded;
@@ -45,6 +47,8 @@ public final class Profile {
         y.set("title", title);
         y.set("dice", dice);
         y.set("effect", effect);
+        y.set("house", house);
+        y.set("trail", trail);
         y.set("camera", camera);
         y.set("quest-week", questWeek);
         for (Map.Entry<Ev, Long> e : counters.entrySet()) y.set("counters." + e.getKey().name(), e.getValue());
@@ -68,6 +72,8 @@ public final class Profile {
         p.title = y.getString("title");
         p.dice = y.getString("dice", "WEISS");
         p.effect = y.getString("effect", "FEUERWERK");
+        p.house = y.getString("house", "HAUS_STANDARD");
+        p.trail = y.getString("trail", "SPUR_KEINE");
         p.camera = y.getBoolean("camera", false);
         p.questWeek = y.getInt("quest-week", 0);
         ConfigurationSection c = y.getConfigurationSection("counters");

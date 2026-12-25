@@ -18,6 +18,8 @@ public final class Account {
     /** offener Bankkredit (Rückzahlbetrag inkl. Zinsen) und Fälligkeitsrunde */
     public long loan;
     public int loanDue;
+    /** mietfrei bei Konto (id) bis einschließlich Runde */
+    public final java.util.Map<Integer, Integer> rentFree = new java.util.HashMap<>();
 
     public Account(int id, PlayerColor color, String name, long money) {
         this.id = id;

@@ -143,6 +143,7 @@ public final class Menus {
         for (Token t : Token.values()) {
             if (slot >= 27) break;
             if (t.price > 0 && !prof.owned.contains("token:" + t.name())) continue;
+            if (t.winter && !de.crafterteam.monopoly.util.Season.winter(a.plugin())) continue;
             boolean taken = t.unique() && a.tokenTaken(t, p);
             ItemStack it = t == Token.KOPF ? Items.head(p, null, "<txt>" + t.label, List.of()) : Items.make(t.item, null, "<txt>" + t.label);
             List<String> lore = new ArrayList<>();
@@ -459,6 +460,18 @@ public final class Menus {
             click(q);
             tradeEdit(q, game);
         });
+        g.set(47, Items.glow(Items.make(Material.CLOCK, null, "<info>Mietfrei geben: <txt>" + t.giveFree + " Runden",
+                "<mut>" + t.to.name + " zahlt dir so lange keine Miete", "<mut>Links +1, Rechts −1 <dim>(max. 5)"), t.giveFree > 0), q -> {
+            t.giveFree = Math.max(0, Math.min(5, t.giveFree + (Gui.right ? -1 : 1)));
+            click(q);
+            tradeEdit(q, game);
+        });
+        g.set(51, Items.glow(Items.make(Material.CLOCK, null, "<info>Mietfrei fordern: <txt>" + t.takeFree + " Runden",
+                "<mut>Du zahlst " + t.to.name + " so lange keine Miete", "<mut>Links +1, Rechts −1 <dim>(max. 5)"), t.takeFree > 0), q -> {
+            t.takeFree = Math.max(0, Math.min(5, t.takeFree + (Gui.right ? -1 : 1)));
+            click(q);
+            tradeEdit(q, game);
+        });
         g.set(53, Items.make(Material.GOLD_NUGGET, null, "<acc>Geld fordern: <txt>" + Msg.money(t.takeMoney),
                 "<mut>Links +10, Rechts +100", t.to.display() + " <mut>hat <txt>" + Msg.money(t.to.money)), q -> {
             t.takeMoney = Math.min(t.to.money, t.takeMoney + (Gui.right ? 100 : 10));
@@ -477,9 +490,33 @@ public final class Menus {
         for (int r = 0; r < 5; r++) g.set(r * 9 + 4, Items.make(Material.WHITE_STAINED_GLASS_PANE, null, "<dim>⇄"), null);
         g.set(45, Items.make(Material.GOLD_INGOT, null, "<ok>Du bekommst: <acc>" + Msg.money(t.giveMoney)), null);
         g.set(53, Items.make(Material.GOLD_INGOT, null, "<bad>Du zahlst: <acc>" + Msg.money(t.takeMoney)), null);
+        if (t.giveFree > 0) g.set(46, Items.make(Material.CLOCK, null, "<ok>Du wohnst <txt>" + t.giveFree + " Runden <ok>mietfrei", "<mut>auf allen Feldern von " + t.from.name), null);
+        if (t.takeFree > 0) g.set(52, Items.make(Material.CLOCK, null, "<bad>" + t.from.name + " wohnt <txt>" + t.takeFree + " Runden <bad>mietfrei", "<mut>auf allen deinen Feldern"), null);
         g.set(48, Items.make(Material.LIME_CONCRETE, null, "<ok><bold>Annehmen"), q -> game.answer(q, true));
         g.set(50, Items.make(Material.RED_CONCRETE, null, "<bad><bold>Ablehnen"), q -> game.answer(q, false));
         g.set(49, Items.make(Material.PAPER, null, "<acc>Angebot", "<txt>" + t.summary(), "<dim>Läuft nach 30 s ab"), null);
+        g.open(p);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Schnellbahn (Hausregel)
+    // ══════════════════════════════════════════════════════════════
+
+    public static void rail(Player p, Game game) {
+        GamePlayer gp = game.player(p.getUniqueId());
+        if (gp == null) return;
+        Gui g = new Gui("rail", 3, "<pri><bold>Schnellbahn – wohin?");
+        g.fill();
+        int[] slots = {10, 12, 14, 16};
+        int k = 0;
+        for (Field f : BoardData.FIELDS) {
+            if (f.type() != FieldType.RAILROAD || k >= slots.length) continue;
+            boolean here = gp.position == f.index();
+            g.set(slots[k++], Items.glow(fieldItem(game, f, "", here ? "<dim>Hier stehst du" : "<acc>Klick: hinfahren für " + Msg.money(game.railCost())), !here), q -> {
+                if (!here) game.railChoose(q, f.index());
+            });
+        }
+        g.set(22, Items.make(Material.BARRIER, null, "<mut>Hierbleiben"), q -> game.railChoose(q, -1));
         g.open(p);
     }
 
@@ -510,6 +547,7 @@ public final class Menus {
             for (int k = 0; k < 3; k++) {
                 long amt = amounts[k];
                 if (k > 0 && amt == amounts[k - 1]) continue;
+            if (amt <= 0) continue;
                 g.set(slots[k], may ? Items.make(Material.GOLD_INGOT, null, "<acc><bold>" + Msg.money(amt) + " leihen",
                                 "<mut>Zurück: <txt>" + Msg.money(game.loanRepay(amt)), "<mut>in <txt>" + game.loanRounds() + " <mut>Runden (automatisch)")
                         : Items.make(Material.GRAY_DYE, null, "<dim>" + Msg.money(amt) + " leihen", "<bad>Nur in deinem Zug"), q -> {

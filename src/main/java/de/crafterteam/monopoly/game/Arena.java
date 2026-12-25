@@ -138,6 +138,10 @@ public final class Arena {
         return Mode.parse(plugin.getConfig().getString("fixed-modes." + id));
     }
 
+    public Monopoly plugin() {
+        return plugin;
+    }
+
     /** Anzeigename in der Lobby-Auswahl */
     public String mapName() {
         Mode m = game != null ? game.mode() : fixedMode();
@@ -285,6 +289,7 @@ public final class Arena {
     public boolean token(Player p, Token t) {
         if (!state.joinable() || (t.unique() && tokenTaken(t, p))) return false;
         if (t.price > 0 && !plugin.profiles().get(p).owned.contains("token:" + t.name())) return false;
+        if (t.winter && !de.crafterteam.monopoly.util.Season.winter(plugin)) return false;
         tokens.put(p.getUniqueId(), t);
         return true;
     }
@@ -770,6 +775,12 @@ public final class Arena {
         plugin.rewards().gameOver(this, g, winner, worth);
         Bukkit.getScheduler().runTaskLater(plugin, plugin.arenas()::updateLeaderboards, 60L);
         for (Player p : online()) de.crafterteam.monopoly.gui.Hotbar.spectator(p);
+        org.bukkit.inventory.ItemStack chart = g.chartItem();
+        if (chart != null)
+            for (Player p : online()) {
+                p.getInventory().setItem(0, chart.clone());
+                p.getInventory().setHeldItemSlot(0);
+            }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             boolean lobby = plugin.bungee().lobbyConfigured();
             for (Player p : new ArrayList<>(online())) {

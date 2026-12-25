@@ -157,6 +157,27 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                     if (list.isEmpty()) s.sendMessage(Msg.mm("<dim>  noch leer"));
                 });
             }
+            case "rang", "rank", "elo" -> {
+                if (p == null) return true;
+                String season = de.crafterteam.monopoly.util.Season.ranked(plugin);
+                plugin.ranked().get(p.getUniqueId(), r -> {
+                    int elo = r == null ? de.crafterteam.monopoly.stats.Ranked.START : r.elo();
+                    var t = de.crafterteam.monopoly.stats.Ranked.tier(elo);
+                    Msg.send(s, "<acc><bold>Ranked " + season + "</bold> <mut>· " + t.display() + " <txt>" + elo
+                            + (r == null ? " <dim>(noch keine Partie)" : " <mut>· " + r.games() + " Partien, " + r.wins() + " Siege"));
+                    var tiers = de.crafterteam.monopoly.stats.Ranked.TIERS;
+                    int i = tiers.indexOf(t);
+                    if (i + 1 < tiers.size()) Msg.send(s, "<mut>Nächste Stufe: " + tiers.get(i + 1).display() + " <mut>ab <txt>" + tiers.get(i + 1).min());
+                    Msg.send(s, "<dim>Zählt: öffentliche Partien ohne Bots. Saisonende = Coins je nach Stufe.");
+                });
+            }
+            case "rangliste", "ranked" -> plugin.ranked().top(10, list -> {
+                Msg.send(s, "<acc><bold>Ranked " + de.crafterteam.monopoly.util.Season.ranked(plugin) + " – Top 10");
+                int i = 1;
+                for (var r : list)
+                    s.sendMessage(Msg.mm("<acc>#" + i++ + " <txt>" + Msg.esc(r.name()) + " <dim>– " + de.crafterteam.monopoly.stats.Ranked.tier(r.elo()).display() + " <txt>" + r.elo()));
+                if (list.isEmpty()) s.sendMessage(Msg.mm("<dim>  noch leer"));
+            });
             case "start" -> {
                 if (!admin && !s.hasPermission("monopoly.vipstart")) return noPerm(s);
                 Arena a = args.length > 1 ? arena(s, args[1]) : p != null ? plugin.arenas().arena(p) : null;
@@ -246,6 +267,8 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
                 help(s, "list", "Alle Bretter");
                 help(s, "stats [Spieler]", "Statistiken");
                 help(s, "top [Statistik]", "Bestenliste");
+                help(s, "rang", "Deine Ranked-Stufe dieser Saison");
+                help(s, "rangliste", "Ranked-Top-10 der Saison");
                 help(s, "profil", "Erfolge, Titel, Aufgaben, Shop");
                 help(s, "shop", "Coin-Shop");
                 help(s, "aufgaben", "Wochenaufgaben");
@@ -296,7 +319,7 @@ public final class MonopolyCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(@NotNull CommandSender s, @NotNull Command cmd, @NotNull String label, String @NotNull [] args) {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
-            List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top", "profil", "shop", "aufgaben", "erfolge", "titel", "private", "pause"));
+            List<String> subs = new ArrayList<>(List.of("join", "leave", "spectate", "list", "stats", "top", "profil", "shop", "aufgaben", "erfolge", "titel", "private", "pause", "rang", "rangliste"));
             if (s.hasPermission("monopoly.vipstart")) subs.add("start");
             if (s.hasPermission("monopoly.admin")) subs.addAll(List.of("stop", "mode", "bots", "resume", "discard", "rebuild", "reload", "tp", "info"));
             for (String x : subs) if (x.startsWith(args[0].toLowerCase(Locale.ROOT))) out.add(x);

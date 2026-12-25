@@ -82,12 +82,32 @@ public final class Game {
     private Trade offer;
     private Minigame minigame;
     private BukkitTask ticker;
+    /** Winter-Event aktiv (Schnee, Weihnachtskarten) */
+    private final boolean winter;
+    private int snowTick;
+    /** Vermögen je Konto pro Runde (Grafik am Ende) */
+    private final Map<Integer, List<Long>> history = new HashMap<>();
+    /** Zuschauer, deren Kamera dem Spieler am Zug folgt */
+    private final java.util.Set<UUID> followers = new java.util.HashSet<>();
+    private boolean retargeting;
+    /** Schnellbahn (Hausregel) */
+    private boolean railTravelled;
+    private Runnable railThen;
+    /** Häuser-Skin je Konto */
+    private final Map<Integer, org.bukkit.Material[]> skins = new HashMap<>();
 
     public Game(Monopoly plugin, Arena arena, Mode mode, List<GamePlayer> players, Map<UUID, Integer> teamChoice, java.util.Set<Rule> rules) {
         this.plugin = plugin;
         this.rules = rules.isEmpty() ? java.util.EnumSet.noneOf(Rule.class) : java.util.EnumSet.copyOf(rules);
-        this.chance = Cards.chance(Cards.custom(plugin.getConfig().getMapList("cards.ereignis")));
-        this.chest = Cards.chest(Cards.custom(plugin.getConfig().getMapList("cards.gemeinschaft")));
+        this.winter = de.crafterteam.monopoly.util.Season.winter(plugin);
+        List<Cards.Card> exChance = new ArrayList<>(Cards.custom(plugin.getConfig().getMapList("cards.ereignis")));
+        List<Cards.Card> exChest = new ArrayList<>(Cards.custom(plugin.getConfig().getMapList("cards.gemeinschaft")));
+        if (winter) {
+            exChance.addAll(Cards.winter(true));
+            exChest.addAll(Cards.winter(false));
+        }
+        this.chance = Cards.chance(exChance);
+        this.chest = Cards.chest(exChest);
         this.arena = arena;
         this.mode = mode;
         this.view = arena.view();
@@ -220,6 +240,10 @@ public final class Game {
         return cfg == null ? def : cfg.getInt(key, def);
     }
 
+    private double cfgDouble(String key, double def) {
+        return cfg == null ? def : cfg.getDouble(key, def);
+    }
+
     private boolean cfgBool(String key, boolean def) {
         return cfg == null ? def : cfg.getBoolean(key, def);
     }
@@ -312,7 +336,10 @@ public final class Game {
                     setOwner(f.index(), a);
                 }
         }
+        applyCosmetics();
+        recordHistory();
         broadcast("<txt>Die Partie beginnt! Modus: " + mode.display() + "<mut>.");
+        if (winter) broadcast("<#7DD3FC>❄ Winter-Event: <txt>Schnee auf dem Brett, Weihnachtskarten im Stapel und Winter-Figuren!");
         for (Account a : accounts)
             if (a.team()) {
                 StringBuilder sb = new StringBuilder();
@@ -354,6 +381,9 @@ public final class Game {
             y.set(k + "place", a.place);
             y.set(k + "loan", a.loan);
             y.set(k + "loan-due", a.loanDue);
+            List<String> rf = new ArrayList<>();
+            for (Map.Entry<Integer, Integer> e : a.rentFree.entrySet()) rf.add(e.getKey() + ":" + e.getValue());
+            y.set(k + "rent-free", rf);
         }
         for (int i = 0; i < order.size(); i++) {
             GamePlayer gp = order.get(i);
@@ -417,6 +447,13 @@ public final class Game {
             a.place = c.getInt("place");
             a.loan = c.getLong("loan");
             a.loanDue = c.getInt("loan-due");
+            for (String rf : c.getStringList("rent-free")) {
+                String[] parts = rf.split(":");
+                try {
+                    a.rentFree.put(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+                } catch (RuntimeException ignored) {
+                }
+            }
             acc.put(a.id, a);
             g.accounts.add(a);
         }
@@ -473,8 +510,9 @@ public final class Game {
         }
         for (int i = 0; i < BoardData.SIZE; i++) {
             if (owner[i] != null) view.owner(i, owner[i].color.wool);
-            if (houses[i] > 0) view.houses(i, houses[i]);
+            if (houses[i] > 0) view.houses(i, houses[i], skin(owner[i]));
         }
+        applyCosmetics();
         refreshLabels();
         broadcast("<ok>Die Partie wird fortgesetzt! <mut>Modus " + mode.display() + " <dim>| <mut>Runde <txt>" + round);
         ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
@@ -512,6 +550,7 @@ public final class Game {
         turn = idx;
         if (wrapped) {
             round++;
+            recordHistory();
             if (newRound()) return;
         }
         beginTurn();
@@ -569,8 +608,11 @@ public final class Game {
         gp.doubles = 0;
         rolledDouble = false;
         rolledThisTurn = false;
+        railTravelled = false;
+        railThen = null;
         debt = null;
         setPhase(Phase.ROLL);
+        updateFollowers();
         Player p = gp.player();
         for (GamePlayer o : order) {
             Player op = o.player();
@@ -835,8 +877,9 @@ public final class Game {
     //  Landen
     // ══════════════════════════════════════════════════════════════
 
-    private void land(GamePlayer gp, Runnable then) {
+    private void land(GamePlayer gp, Runnable next) {
         if (phase == Phase.OVER) return;
+        Runnable then = BoardData.get(gp.position).type() == FieldType.RAILROAD && rules.contains(Rule.RAIL_TRAVEL) ? railOffer(gp, next) : next;
         if (gp.account.bankrupt) {
             then.run();
             return;
@@ -855,6 +898,9 @@ public final class Game {
                     broadcast(f.display() + " <mut>ist belastet – keine Miete.");
                     then.run();
                 } else if (o.bankrupt) {
+                    then.run();
+                } else if (gp.account.rentFree.getOrDefault(o.id, 0) >= round) {
+                    broadcast(gp.display() + " <info>wohnt mietfrei <mut>bei " + o.display() + " <dim>(Handel, bis Runde " + gp.account.rentFree.get(o.id) + ")");
                     then.run();
                 } else if (rules.contains(Rule.NO_JAIL_RENT) && allJailed(o)) {
                     broadcast(o.display() + " <mut>sitzt im Gefängnis – keine Miete für " + f.display() + "<mut>.");
@@ -884,8 +930,14 @@ public final class Game {
                 broadcast(gp.display() + " <mut>zahlt " + f.display() + "<mut>: <bad>" + Msg.money(f.price()));
                 payTax(gp, f.price(), then);
             }
-            case CHANCE -> drawCard(gp, chance, "Ereignis", "<#FB923C>", then);
-            case CHEST -> drawCard(gp, chest, "Gemeinschaft", "<#60A5FA>", then);
+            case CHANCE -> {
+                if (wheelTime()) wheel(gp, then);
+                else drawCard(gp, chance, "Ereignis", "<#FB923C>", then);
+            }
+            case CHEST -> {
+                if (wheelTime()) wheel(gp, then);
+                else drawCard(gp, chest, "Gemeinschaft", "<#60A5FA>", then);
+            }
             case GO_TO_JAIL -> {
                 sendToJail(gp);
                 Bukkit.getScheduler().runTaskLater(plugin, then, 30L);
@@ -1320,7 +1372,7 @@ public final class Game {
         } else if (houses[i] < 5) housesLeft--;
         gp.housesBuilt++;
         ev(gp, houses[i] >= 6 ? Ev.SKYSCRAPER : houses[i] == 5 ? Ev.HOTEL : Ev.HOUSE, 1);
-        view.houses(i, houses[i]);
+        view.houses(i, houses[i], skin(owner[i]));
         if (p != null) p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 0.6f, 1.4f);
         if (houses[i] >= 5) celebrate(f);
         broadcast(gp.display() + " <mut>baut " + (houses[i] >= 6 ? "einen <#C084FC>Wolkenkratzer" : houses[i] == 5 ? "ein <bad>Hotel" : "ein <ok>Haus") + " <mut>auf " + f.display() + "<mut>.");
@@ -1363,7 +1415,7 @@ public final class Game {
             housesLeft = Math.max(0, housesLeft - 4);
         } else if (houses[i] < 5) housesLeft++;
         houses[i]--;
-        view.houses(i, houses[i]);
+        view.houses(i, houses[i], skin(owner[i]));
     }
 
     private long skyscraperRent(Field f) {
@@ -1557,6 +1609,8 @@ public final class Game {
         t.to.money += t.giveMoney - t.takeMoney;
         for (int i : t.give) setOwner(i, t.to);
         for (int i : t.take) setOwner(i, t.from);
+        if (t.giveFree > 0) t.to.rentFree.merge(t.from.id, round + t.giveFree, Math::max);
+        if (t.takeFree > 0) t.from.rentFree.merge(t.to.id, round + t.takeFree, Math::max);
         broadcast("<acc>Handel: <txt>" + t.from.display() + " <mut>⇄ " + t.to.display() + " <mut>(" + t.summary() + "<mut>)");
         for (GamePlayer m : order) {
             Player mp = m.player();
@@ -1697,8 +1751,299 @@ public final class Game {
         }
         awards();
         payBets(winner);
+        recordHistory();
+        for (UUID f : new ArrayList<>(followers)) {
+            Player fp = Bukkit.getPlayer(f);
+            if (fp != null) stopFollow(fp);
+        }
+        followers.clear();
+        ranked();
         view.status(winner == null ? "<mut>Spielende" : "<acc><bold>🏆 " + winner.display() + "</bold>\n<txt>gewinnt!");
         arena.finished(this, winner, worth);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Kosmetik (Häuser-Skins, Lauf-Spuren)
+    // ══════════════════════════════════════════════════════════════
+
+    private void applyCosmetics() {
+        for (GamePlayer gp : order) {
+            if (gp.bot) continue;
+            var pr = plugin.profiles().get(gp.id, gp.name);
+            view.trail(gp.id, Cosmetic.parse(pr.trail, Cosmetic.SPUR_KEINE).trail());
+        }
+    }
+
+    /** Häuser-Skin eines Kontos (erster echter Spieler entscheidet) */
+    public org.bukkit.Material[] skin(Account a) {
+        if (a == null) return Cosmetic.HAUS_STANDARD.houseBlocks();
+        return skins.computeIfAbsent(a.id, k -> {
+            for (GamePlayer gp : a.members)
+                if (!gp.bot) return Cosmetic.parse(plugin.profiles().get(gp.id, gp.name).house, Cosmetic.HAUS_STANDARD).houseBlocks();
+            return Cosmetic.HAUS_STANDARD.houseBlocks();
+        });
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Vermögensverlauf
+    // ══════════════════════════════════════════════════════════════
+
+    private void recordHistory() {
+        for (Account a : accounts) history.computeIfAbsent(a.id, k -> new ArrayList<>()).add(a.bankrupt ? 0 : Math.max(0, worth(a)));
+    }
+
+    /** Karte mit dem Vermögensverlauf (null, wenn es nichts zu zeigen gibt) */
+    public ItemStack chartItem() {
+        List<de.crafterteam.monopoly.util.WorthChart.Line> lines = new ArrayList<>();
+        List<String> lore = new ArrayList<>();
+        for (Account a : accounts) {
+            List<Long> v = history.get(a.id);
+            if (v == null || v.isEmpty()) continue;
+            lines.add(new de.crafterteam.monopoly.util.WorthChart.Line(new java.awt.Color(a.color.color.asRGB()), v));
+            lore.add(a.display() + " <mut>– Spitze " + Msg.money(java.util.Collections.max(v)));
+        }
+        if (lines.isEmpty()) return null;
+        lore.add("<dim>In die Hand nehmen zum Ansehen");
+        return de.crafterteam.monopoly.util.WorthChart.item(view.world(), "Vermoegen je Runde", lines, "<acc><bold>Vermögensverlauf", lore);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Ranked
+    // ══════════════════════════════════════════════════════════════
+
+    private void ranked() {
+        if (!plugin.ranked().enabled() || arena.privateCode() != null) return;
+        Map<UUID, String> names = new HashMap<>();
+        Map<UUID, Integer> places = new HashMap<>();
+        for (GamePlayer gp : order) {
+            if (gp.bot) return; // Partien mit Bots zählen nicht
+            names.put(gp.id, gp.name);
+            places.put(gp.id, gp.account.place <= 0 ? order.size() : gp.account.place);
+        }
+        if (places.size() < plugin.getConfig().getInt("ranked.min-players", 2)) return;
+        plugin.ranked().gameOver(names, places);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  AFK & Bot-Übernahme
+    // ══════════════════════════════════════════════════════════════
+
+    /** Echter Spieler, für den gerade ein Bot spielt (AFK oder Verbindung weg) */
+    public boolean autopilot(GamePlayer gp) {
+        return !gp.bot && (gp.afk || !gp.online()) && plugin.getConfig().getBoolean("players.afk-bot", true);
+    }
+
+    /** Spieler hat etwas getan → AFK-Modus aus */
+    public void active(Player p) {
+        GamePlayer gp = byId.get(p.getUniqueId());
+        if (gp == null || !gp.afk) return;
+        gp.afk = false;
+        broadcast(gp.display() + " <ok>ist zurück <mut>und spielt wieder selbst.");
+        Msg.bar(p, "<ok>Willkommen zurück – du spielst wieder selbst.");
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Zuschauer-Kamera
+    // ══════════════════════════════════════════════════════════════
+
+    public boolean following(UUID id) {
+        return followers.contains(id);
+    }
+
+    public boolean retargeting() {
+        return retargeting;
+    }
+
+    public void toggleFollow(Player p) {
+        if (followers.contains(p.getUniqueId())) {
+            stopFollow(p);
+            return;
+        }
+        GamePlayer gp = byId.get(p.getUniqueId());
+        if (gp != null && !gp.account.bankrupt) {
+            Msg.send(p, "<bad>Die Kamera gibt es nur für Zuschauer.");
+            return;
+        }
+        followers.add(p.getUniqueId());
+        p.closeInventory();
+        p.setGameMode(org.bukkit.GameMode.SPECTATOR);
+        follow(p);
+        Msg.send(p, "<info>Die Kamera folgt jetzt dem Spieler am Zug. <dim>Schleichen beendet sie.");
+    }
+
+    private void follow(Player p) {
+        GamePlayer c = current();
+        org.bukkit.entity.Entity e = c == null ? null : view.tokenEntity(c.id);
+        if (e == null || !p.isOnline()) return;
+        retargeting = true;
+        try {
+            if (p.getGameMode() != org.bukkit.GameMode.SPECTATOR) p.setGameMode(org.bukkit.GameMode.SPECTATOR);
+            p.setSpectatorTarget(null);
+            p.setSpectatorTarget(e);
+        } finally {
+            retargeting = false;
+        }
+        Msg.bar(p, "<mut>Kamera: " + c.display());
+    }
+
+    private void updateFollowers() {
+        for (UUID id : new ArrayList<>(followers)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null || !arena.contains(p) && !arena.spectators().contains(p)) followers.remove(id);
+            else follow(p);
+        }
+    }
+
+    public void stopFollow(Player p) {
+        followers.remove(p.getUniqueId());
+        retargeting = true;
+        try {
+            p.setSpectatorTarget(null);
+        } finally {
+            retargeting = false;
+        }
+        p.setGameMode(org.bukkit.GameMode.ADVENTURE);
+        p.setAllowFlight(true);
+        p.teleport(view.spawn());
+        de.crafterteam.monopoly.gui.Hotbar.spectator(p);
+        Msg.bar(p, "<mut>Kamera beendet.");
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Schnellbahn (Hausregel)
+    // ══════════════════════════════════════════════════════════════
+
+    public long railCost() {
+        return plugin.getConfig().getLong("money.rail-travel", 50);
+    }
+
+    private Runnable railOffer(GamePlayer gp, Runnable then) {
+        return () -> {
+            if (phase == Phase.OVER || railTravelled || gp != current() || gp.account.bankrupt || gp.jailed
+                    || gp.account.money < railCost() || gp.bot || autopilot(gp) || gp.player() == null) {
+                then.run();
+                return;
+            }
+            railTravelled = true;
+            railThen = then;
+            setPhase(Phase.DECIDE);
+            decide(p -> Menus.rail(p, this), () -> railChoose(gp, -1));
+            Menus.rail(gp.player(), this);
+        };
+    }
+
+    public void railChoose(Player p, int target) {
+        GamePlayer gp = byId.get(p.getUniqueId());
+        if (gp == null || gp != current() || railThen == null || phase != Phase.DECIDE) return;
+        p.closeInventory();
+        railChoose(gp, target);
+    }
+
+    private void railChoose(GamePlayer gp, int target) {
+        Runnable then = railThen;
+        if (then == null) return;
+        railThen = null;
+        closeDecision();
+        setPhase(Phase.MOVING);
+        if (target < 0 || target == gp.position || BoardData.get(target).type() != FieldType.RAILROAD) {
+            then.run();
+            return;
+        }
+        broadcast(gp.display() + " <mut>nimmt die <pri>Schnellbahn <mut>zum " + BoardData.get(target).display() + " <dim>(" + Msg.money(railCost()) + ")");
+        charge(gp.account, null, railCost(), true, () -> {
+            if (phase == Phase.OVER || gp.account.bankrupt) {
+                then.run();
+                return;
+            }
+            moveTo(gp, target, false, then);
+        });
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    //  Glücksrad (Chaos)
+    // ══════════════════════════════════════════════════════════════
+
+    private boolean wheelTime() {
+        return mode == Mode.CHAOS && ThreadLocalRandom.current().nextDouble() < cfgDouble("wheel-chance", 0.35);
+    }
+
+    private static final String[] WHEEL = {"<ok>+250", "<bad>-150", "<bad>Gefängnis", "<acc>Gratis-Haus", "<ok>Alle zahlen 50",
+            "<info>Nochmal würfeln", "<ok>Topf leeren", "<ok>+10 % Zinsen"};
+
+    private void wheel(GamePlayer gp, Runnable then) {
+        int pick = ThreadLocalRandom.current().nextInt(WHEEL.length);
+        broadcast(gp.display() + " <mut>dreht das <acc><bold>Glücksrad</bold><mut>!");
+        int spins = 14;
+        long t = 0;
+        for (int k = 0; k <= spins; k++) {
+            int idx = Math.floorMod(pick - spins + k, WHEEL.length);
+            boolean last = k == spins;
+            t += 2 + k / 3;
+            float pitch = 0.6f + k * 0.08f;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (phase == Phase.OVER) return;
+                for (GamePlayer o : order) {
+                    Player op = o.player();
+                    if (op == null) continue;
+                    Msg.title(op, "<acc><bold>🎡 Glücksrad", (last ? "<bold>" : "") + WHEEL[idx], last ? 50 : 8);
+                    op.playSound(op.getLocation(), last ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, pitch);
+                }
+            }, t);
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (phase == Phase.OVER) return;
+            wheelEffect(gp, pick, then);
+        }, t + 25);
+    }
+
+    private void wheelEffect(GamePlayer gp, int pick, Runnable then) {
+        Account a = gp.account;
+        broadcast(gp.display() + " <mut>– Glücksrad: " + WHEEL[pick]);
+        switch (pick) {
+            case 0 -> gain(a, 250, then);
+            case 1 -> payTax(gp, 150, then);
+            case 2 -> {
+                sendToJail(gp);
+                Bukkit.getScheduler().runTaskLater(plugin, then, 30L);
+            }
+            case 3 -> {
+                List<Field> own = new ArrayList<>();
+                for (Field f : BoardData.FIELDS) if (f.type() == FieldType.PROPERTY && owner[f.index()] == a) own.add(f);
+                java.util.Collections.shuffle(own);
+                boolean built = false;
+                for (Field f : own) {
+                    int cost = buildCost(f);
+                    a.money += cost;
+                    if (canBuild(a, f) == null) {
+                        doBuild(gp, f);
+                        built = true;
+                        break;
+                    }
+                    a.money -= cost;
+                }
+                if (built) then.run();
+                else {
+                    broadcast("<mut>Kein Bauplatz frei – stattdessen <ok>+100<mut>.");
+                    gain(a, 100, then);
+                }
+            }
+            case 4 -> collectEach(gp, 50, then);
+            case 5 -> {
+                rolledDouble = true;
+                then.run();
+            }
+            case 6 -> {
+                if (pot > 0) {
+                    long won = pot;
+                    pot = 0;
+                    a.money += won;
+                    broadcast(gp.display() + " <ok>räumt den Topf ab: " + Msg.money(won) + "!");
+                    then.run();
+                } else gain(a, 100, then);
+            }
+            default -> gain(a, Math.max(10, Math.round(a.money * 0.1 / 10.0) * 10), then);
+        }
+        refreshLabels();
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -2218,7 +2563,8 @@ public final class Game {
             }
         GamePlayer c = current();
         if (auction != null) BotBrain.auction(this, auction);
-        if (c != null && c.bot && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DECIDE || phase == Phase.DEBT) && --botWait <= 0) {
+        if (winter && ++snowTick % 2 == 0) view.snow();
+        if (c != null && (c.bot || autopilot(c)) && (phase == Phase.ROLL || phase == Phase.END || phase == Phase.DECIDE || phase == Phase.DEBT) && --botWait <= 0) {
             botWait = 2;
             BotBrain.turn(this, c);
             if (phase == Phase.OVER) return;
@@ -2239,6 +2585,11 @@ public final class Game {
 
     private void timeout(GamePlayer c) {
         Player p = c.player();
+        if (!c.bot && !c.afk && c.online() && plugin.getConfig().getBoolean("players.afk-bot", true)) {
+            c.afk = true;
+            broadcast(c.display() + " <mut>scheint AFK zu sein – <info>ein Bot spielt weiter<mut>, bis er zurück ist.");
+            if (p != null) Msg.title(p, "<bad><bold>AFK?", "<mut>Ein Bot spielt für dich – klick ein Item, um zu übernehmen", 80);
+        }
         if (p != null && p.getOpenInventory().getTopInventory().getHolder() instanceof de.crafterteam.monopoly.util.Gui) p.closeInventory();
         switch (phase) {
             case ROLL -> roll(c);

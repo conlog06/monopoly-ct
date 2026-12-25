@@ -142,15 +142,17 @@ public final class ProfileMenus {
         g.open(p);
     }
 
-    /** tab 0 = Figuren, 1 = Würfel, 2 = Sieges-Effekte */
+    /** tab 0 = Figuren, 1 = Würfel, 2 = Sieges-Effekte, 3 = Häuser, 4 = Spuren */
     public static void shop(Player p, int tab) {
         Monopoly pl = plugin();
         Profile pr = pl.profiles().get(p);
         Gui g = new Gui("shop", 5, "<pri><bold>Coin-Shop");
         g.fill();
-        g.set(2, Items.glow(Items.make(Material.ARMOR_STAND, null, "<txt><bold>Figuren"), tab == 0), q -> shop(q, 0));
-        g.set(4, Items.glow(Items.make(Material.WHITE_CONCRETE, null, "<txt><bold>Würfel"), tab == 1), q -> shop(q, 1));
-        g.set(6, Items.glow(Items.make(Material.FIREWORK_ROCKET, null, "<txt><bold>Sieges-Effekte"), tab == 2), q -> shop(q, 2));
+        g.set(0, Items.glow(Items.make(Material.ARMOR_STAND, null, "<txt><bold>Figuren"), tab == 0), q -> shop(q, 0));
+        g.set(2, Items.glow(Items.make(Material.WHITE_CONCRETE, null, "<txt><bold>Würfel"), tab == 1), q -> shop(q, 1));
+        g.set(4, Items.glow(Items.make(Material.FIREWORK_ROCKET, null, "<txt><bold>Sieges-Effekte"), tab == 2), q -> shop(q, 2));
+        g.set(6, Items.glow(Items.make(Material.BRICKS, null, "<txt><bold>Häuser-Skins", "<dim>So sehen deine Häuser & Hotels aus"), tab == 3), q -> shop(q, 3));
+        g.set(8, Items.glow(Items.make(Material.BLAZE_POWDER, null, "<txt><bold>Lauf-Spuren", "<dim>Partikel, wenn deine Figur läuft"), tab == 4), q -> shop(q, 4));
         int slot = 19;
         if (tab == 0) {
             for (Token t : Token.values()) {
@@ -162,8 +164,18 @@ public final class ProfileMenus {
                 });
             }
         } else {
-            Cosmetic.Kind kind = tab == 1 ? Cosmetic.Kind.DICE : Cosmetic.Kind.EFFECT;
-            String selected = tab == 1 ? pr.dice : pr.effect;
+            Cosmetic.Kind kind = switch (tab) {
+                case 1 -> Cosmetic.Kind.DICE;
+                case 3 -> Cosmetic.Kind.HOUSE;
+                case 4 -> Cosmetic.Kind.TRAIL;
+                default -> Cosmetic.Kind.EFFECT;
+            };
+            String selected = switch (kind) {
+                case DICE -> pr.dice;
+                case HOUSE -> pr.house;
+                case TRAIL -> pr.trail;
+                default -> pr.effect;
+            };
             for (Cosmetic c : Cosmetic.values()) {
                 if (c.kind != kind) continue;
                 boolean has = c.price == 0 || pr.owned.contains("cos:" + c.name());
@@ -172,14 +184,13 @@ public final class ProfileMenus {
                 lore.add(sel ? "<ok>✔ Aktiv" : has ? "<dim>Klick zum Auswählen" : "<acc>" + c.price + " Coins <dim>– Klick zum Kaufen");
                 g.set(slot++, Items.glow(Items.make(c.icon, null, "<txt><bold>" + c.label, lore), sel), q -> {
                     if (has) {
-                        if (kind == Cosmetic.Kind.DICE) pr.dice = c.name();
-                        else pr.effect = c.name();
+                        select(pr, c);
                         pl.profiles().save(pr);
                         click(q);
                         shop(q, tab);
                     } else buy(q, "cos:" + c.name(), c.label, c.price, () -> {
-                        if (kind == Cosmetic.Kind.DICE) pr.dice = c.name();
-                        else pr.effect = c.name();
+                        select(pr, c);
+                        pl.profiles().save(pr);
                         shop(q, tab);
                     });
                 });
@@ -190,6 +201,15 @@ public final class ProfileMenus {
             g.set(40, Items.make(Material.SUNFLOWER, null, "<acc>Deine Coins: <txt>" + (bal < 0 ? "?" : bal)), null);
             g.open(p);
         });
+    }
+
+    private static void select(Profile pr, Cosmetic c) {
+        switch (c.kind) {
+            case DICE -> pr.dice = c.name();
+            case HOUSE -> pr.house = c.name();
+            case TRAIL -> pr.trail = c.name();
+            default -> pr.effect = c.name();
+        }
     }
 
     private static void buy(Player p, String key, String label, int price, Runnable after) {

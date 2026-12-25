@@ -53,6 +53,24 @@ public final class Cards {
         return new ArrayDeque<>(l);
     }
 
+    /** Winter-Event: Weihnachtskarten (je die Hälfte in Ereignis und Gemeinschaft) */
+    public static List<Card> winter(boolean chanceDeck) {
+        List<Card> l = new ArrayList<>();
+        if (chanceDeck) {
+            l.add(new Card("<#7DD3FC>❄ Frohe Weihnachten!</#7DD3FC> Die Bank verteilt Geschenke: <ok>+100</ok>.", (g, gp, d) -> g.gain(gp.account, 100, d)));
+            l.add(new Card("<#7DD3FC>❄ Glatteis!</#7DD3FC> Du rutschst <txt>2 Felder</txt> zurück.", (g, gp, d) -> g.moveBy(gp, -2, d)));
+            l.add(new Card("<#7DD3FC>❄ Der Weihnachtsmann</#7DD3FC> bringt dir eine <acc>Gefängnis-frei-Karte</acc>.", (g, gp, d) -> {
+                gp.account.jailCards++;
+                d.run();
+            }));
+        } else {
+            l.add(new Card("<#7DD3FC>❄ Wichteln:</#7DD3FC> Jeder Mitspieler schenkt dir <ok>20</ok>.", (g, gp, d) -> g.collectEach(gp, 20, d)));
+            l.add(new Card("<#7DD3FC>❄ Heizkosten</#7DD3FC> im Winter: <bad>-60</bad>.", (g, gp, d) -> g.payTax(gp, 60, d)));
+            l.add(new Card("<#7DD3FC>❄ Glühwein</#7DD3FC> für alle – zahle jedem Mitspieler <bad>10</bad>.", (g, gp, d) -> g.payEach(gp, 10, d)));
+        }
+        return l;
+    }
+
     public static Deque<Card> chest(List<Card> extra) {
         List<Card> l = new ArrayList<>(extra);
         l.add(new Card("Rücke vor bis auf <ok>Los</ok>.", (g, gp, d) -> g.moveTo(gp, 0, true, d)));
