@@ -52,7 +52,8 @@ final class WordScramble extends Minigame {
         } while (mixed.equals(word));
         String show = String.join(" ", mixed.split(""));
         game.broadcast("<acc><bold>Wortsalat:</bold> <txt>" + show + " <dim>(" + word.length() + " Buchstaben, ä = ae)");
-        all(p -> Msg.title(p, "<acc>" + mixed, "<mut>Schreib das Wort in den Chat!", 100));
+        String shown = mixed;
+        all(p -> Msg.title(p, "<acc>" + shown, "<mut>Schreib das Wort in den Chat!", 100));
         later(() -> game.broadcast("<mut>Tipp: Es beginnt mit <acc>" + word.charAt(0) + "<mut>."), 20L * 15);
         later(this::end, 20L * 35);
     }
