@@ -84,6 +84,8 @@ public final class GameListener implements Listener {
 
     /** Netzwerk-Pack (gleiche ID wie das LobbySystem → ersetzt statt doppelt) */
     public static void sendPack(Monopoly plugin, Player p) {
+        // gemeinsamer Server: das Turnier-Plugin liefert ein Paket für alle Spielmodi aus (auch die Monopoly-Würfel)
+        if (de.crafterteam.monopoly.util.TurnierHook.sharedPack()) return;
         String url = plugin.getConfig().getString("resource-pack.url", "");
         if (url == null || url.isBlank()) return;
         String sha = plugin.getConfig().getString("resource-pack.sha1", "");

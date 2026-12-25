@@ -37,6 +37,8 @@ public final class Monopoly extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // gemeinsamer Server: MySQL-Zugangsdaten aus der Turnier-Config übernehmen (stehen dann nur an einer Stelle)
+        if (de.crafterteam.monopoly.util.TurnierHook.mysql(getConfig(), "mysql")) getConfig().set("mysql.enabled", true);
         Items.init(this);
         Msg.symbol(getConfig().getString("money.symbol", "M"));
         db = new NetworkDb(this);

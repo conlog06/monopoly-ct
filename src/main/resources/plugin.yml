@@ -4,7 +4,7 @@ main: de.crafterteam.monopoly.Monopoly
 api-version: '26.3'
 author: Constantin
 description: Monopoly für das CrafterTeam-Netzwerk – begehbares Brett, vier Spielmodi, Minigames.
-softdepend: [LuckPerms, LobbySystem]
+softdepend: [LuckPerms, LobbySystem, Turnier]
 libraries:
   - com.mysql:mysql-connector-j:9.1.0
 commands:
