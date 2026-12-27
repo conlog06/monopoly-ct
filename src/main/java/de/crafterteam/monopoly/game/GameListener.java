@@ -318,7 +318,7 @@ public final class GameListener implements Listener {
         if (e.getFrom().getBlockX() == to.getBlockX() && e.getFrom().getBlockY() == to.getBlockY() && e.getFrom().getBlockZ() == to.getBlockZ()) return;
         Arena a = plugin.arenas().arena(p);
         if (a == null || a.game() == null) return;
-        a.game().active(p);
+        if (p.getGameMode() != GameMode.SPECTATOR) a.game().active(p);
         Minigame m = a.game().minigame();
         if (m != null) m.onMove(p, to);
     }

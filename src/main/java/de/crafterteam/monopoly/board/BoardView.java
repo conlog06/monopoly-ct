@@ -244,17 +244,26 @@ public final class BoardView {
 
     // ── Zustand ──────────────────────────────────────────────────
 
+    private final Map<Object, String> lastText = new HashMap<>();
+
+    /** Text nur setzen, wenn er sich geändert hat (spart Pakete an alle Spieler) */
+    private void setText(TextDisplay t, String mm) {
+        if (t == null || !t.isValid()) return;
+        if (mm.equals(lastText.get(t.getUniqueId()))) return;
+        lastText.put(t.getUniqueId(), mm);
+        t.text(Msg.mm(mm));
+    }
+
     public void label(int field, String mm) {
-        TextDisplay t = labels[field];
-        if (t != null && t.isValid()) t.text(Msg.mm(mm));
+        setText(labels[field], mm);
     }
 
     public void status(String mm) {
-        if (status != null && status.isValid()) status.text(Msg.mm(mm));
+        setText(status, mm);
     }
 
     public void pot(String mm) {
-        if (pot != null && pot.isValid()) pot.text(Msg.mm(mm));
+        setText(pot, mm);
     }
 
     /** Besitzer markieren (null = frei). Standard-Brett: Blöcke einfärben, Maps: farbige Platte auf der Außenkante */
@@ -415,7 +424,7 @@ public final class BoardView {
         int[] b = layout.bounds();
         double cx = (b[0] + b[2]) / 2.0 + 0.5, cz = (b[1] + b[3]) / 2.0 + 0.5;
         double rx = (b[2] - b[0]) / 2.0, rz = (b[3] - b[1]) / 2.0;
-        int n = (int) Math.min(400, Math.max(60, rx * rz / 6));
+        int n = (int) Math.min(160, Math.max(40, rx * rz / 10));
         world.spawnParticle(Particle.SNOWFLAKE, cx, floorY() + 14, cz, n, rx * 0.6, 5, rz * 0.6, 0.02);
     }
 

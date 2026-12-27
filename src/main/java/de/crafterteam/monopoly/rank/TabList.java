@@ -55,8 +55,12 @@ public final class TabList implements Listener {
         return plugin.getConfig().getBoolean("tablist.enabled", true) && !de.crafterteam.monopoly.util.TurnierHook.shared();
     }
 
+    /** Platzierung nach Vermögen je Partie – einmal pro Durchlauf statt pro Spieler */
+    private final Map<Game, List<Account>> ranking = new HashMap<>();
+
     public void updateAll() {
         if (!enabled()) return;
+        ranking.clear();
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
         for (Player p : online) tabName(p);
         for (Player viewer : online) {
@@ -97,9 +101,12 @@ public final class TabList implements Listener {
                 money = Msg.mm(" <dim>| <acc>" + Msg.money(gp.account.money));
                 if (g.current() != null && g.current().account == gp.account) money = money.append(Msg.mm(" <ok>◀"));
                 // Platz nach Vermögen → oben
-                List<Account> sorted = new ArrayList<>();
-                for (Account acc : g.accounts()) if (!acc.bankrupt) sorted.add(acc);
-                sorted.sort(Comparator.comparingLong(g::worth).reversed());
+                List<Account> sorted = ranking.computeIfAbsent(g, gg -> {
+                    List<Account> l = new ArrayList<>();
+                    for (Account acc : gg.accounts()) if (!acc.bankrupt) l.add(acc);
+                    l.sort(Comparator.comparingLong(gg::worth).reversed());
+                    return l;
+                });
                 group = 9000 - sorted.indexOf(gp.account) * 1000;
             }
         }

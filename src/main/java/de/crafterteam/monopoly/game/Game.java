@@ -899,7 +899,7 @@ public final class Game {
                     then.run();
                 } else if (o.bankrupt) {
                     then.run();
-                } else if (gp.account.rentFree.getOrDefault(o.id, 0) >= round) {
+                } else if (gp.account.rentFree.getOrDefault(o.id, -1) >= round) {
                     broadcast(gp.display() + " <info>wohnt mietfrei <mut>bei " + o.display() + " <dim>(Handel, bis Runde " + gp.account.rentFree.get(o.id) + ")");
                     then.run();
                 } else if (rules.contains(Rule.NO_JAIL_RENT) && allJailed(o)) {
@@ -2277,7 +2277,7 @@ public final class Game {
     /** Kamera fliegt mit der eigenen Figur (Profil-Einstellung); zurück an den alten Platz danach */
     private Runnable camera(GamePlayer gp) {
         Player p = gp.player();
-        if (p == null || gp.bot || !plugin.profiles().get(p).camera) return () -> {
+        if (p == null || gp.bot || gp.afk || !plugin.profiles().get(p).camera) return () -> {
         };
         org.bukkit.entity.Entity e = view.tokenEntity(gp.id);
         if (e == null) return () -> {

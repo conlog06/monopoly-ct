@@ -18,6 +18,7 @@ import java.util.UUID;
 public final class Sidebar {
 
     private static final Map<UUID, Scoreboard> boards = new HashMap<>();
+    private static final Map<UUID, String[]> last = new HashMap<>();
     private static final int MAX = 15;
 
     private Sidebar() {
@@ -31,6 +32,7 @@ public final class Sidebar {
             o.setDisplaySlot(DisplaySlot.SIDEBAR);
             o.numberFormat(NumberFormat.blank());
             boards.put(p.getUniqueId(), sb);
+            last.remove(p.getUniqueId());
         }
         if (p.getScoreboard() != sb) p.setScoreboard(sb);
         return sb;
@@ -41,18 +43,25 @@ public final class Sidebar {
         Objective o = sb.getObjective("mono");
         if (o == null) return;
         int n = Math.min(MAX, lines.size());
+        String[] prev = last.get(p.getUniqueId());
+        boolean sameSize = prev != null && prev.length == n;
+        String[] now = new String[n];
         for (int i = 0; i < MAX; i++) {
             String key = "§" + Integer.toHexString(i % 16) + "§r";
             if (i < n) {
+                now[i] = lines.get(i);
+                if (sameSize && now[i].equals(prev[i])) continue;
                 Score s = o.getScore(key);
                 s.setScore(n - i);
-                s.customName(Msg.mm(lines.get(i)));
-            } else if (sb.getEntries().contains(key)) sb.resetScores(key);
+                s.customName(Msg.mm(now[i]));
+            } else if (!sameSize && sb.getEntries().contains(key)) sb.resetScores(key);
         }
+        last.put(p.getUniqueId(), now);
     }
 
     public static void remove(Player p) {
         boards.remove(p.getUniqueId());
+        last.remove(p.getUniqueId());
         p.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
     }
 }

@@ -1,5 +1,6 @@
 package de.crafterteam.monopoly.util;
 
+import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -52,8 +53,23 @@ public final class Msg {
         return TagResolver.resolver(name, (args, ctx) -> Tag.styling(TextColor.fromHexString(hex)));
     }
 
+    /** häufige Texte (Sidebar, Labels, Tab) nicht jede Sekunde neu parsen */
+    private static final Map<String, Component> CACHE = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(1024, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Component> e) {
+            return size() > 4096;
+        }
+    });
+
     public static Component mm(String text) {
-        return MM.deserialize(text);
+        if (text == null) return Component.empty();
+        if (text.length() > 512) return MM.deserialize(text);
+        Component c = CACHE.get(text);
+        if (c == null) {
+            c = MM.deserialize(text);
+            CACHE.put(text, c);
+        }
+        return c;
     }
 
     /** Für Item-Namen und Lore: ohne Kursiv. */
