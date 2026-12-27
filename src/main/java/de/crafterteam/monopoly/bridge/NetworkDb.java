@@ -89,7 +89,7 @@ public final class NetworkDb {
         if (!enabled) return;
         String props = m.getString("properties", "useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8");
         url = "jdbc:mysql://" + m.getString("host", "localhost") + ":" + m.getInt("port", 3306) + "/" + m.getString("database", "lobby")
-                + (props == null || props.isBlank() ? "" : "?" + props);
+                + (props == null || props.isBlank() ? "?connectTimeout=5000" : "?" + props + (props.contains("connectTimeout") ? "" : "&connectTimeout=5000"));
         user = m.getString("user", "root");
         password = m.getString("password", "");
         try {
@@ -360,7 +360,7 @@ public final class NetworkDb {
         db.execute(() -> {
             try {
                 task.run(conn());
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Datenbank: " + e.getMessage());
                 if (onError != null && plugin.isEnabled()) onError.run();
             }
@@ -368,7 +368,13 @@ public final class NetworkDb {
     }
 
     private Connection conn() throws SQLException {
-        if (connection == null || connection.isClosed() || !connection.isValid(2)) connection = DriverManager.getConnection(url, user, password);
+        if (connection == null || connection.isClosed() || !connection.isValid(2)) {
+            if (connection != null) try {
+                connection.close();   // kaputte Verbindung freigeben, sonst sammeln sie sich an
+            } catch (SQLException ignored) {
+            }
+            connection = DriverManager.getConnection(url, user, password);
+        }
         return connection;
     }
 

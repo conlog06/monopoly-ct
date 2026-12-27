@@ -59,7 +59,7 @@ public final class Profiles {
                 }
                 Profile prof = Profile.parse(id, name, data);
                 Bukkit.getScheduler().runTask(plugin, () -> merge(prof));
-            }, () -> Bukkit.getScheduler().runTask(plugin, () -> merge(Profile.parse(id, name, null))));
+            }, () -> plugin.getLogger().warning("Profil " + name + " nicht ladbar – wird in dieser Sitzung nicht gespeichert."));   // nie ein leeres Profil über das echte schreiben
             return;
         }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
@@ -67,7 +67,9 @@ public final class Profiles {
             String data = null;
             try {
                 if (f.isFile()) data = Files.readString(f.toPath(), StandardCharsets.UTF_8);
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                plugin.getLogger().warning("Profil " + name + " nicht lesbar: " + e.getMessage());
+                return;
             }
             Profile prof = Profile.parse(id, name, data);
             Bukkit.getScheduler().runTask(plugin, () -> merge(prof));
@@ -98,9 +100,10 @@ public final class Profiles {
             });
             return;
         }
+        long ticket = de.crafterteam.monopoly.util.SafeFile.ticket();
         Runnable write = () -> {
             try {
-                Files.writeString(new File(dir, p.id + ".yml").toPath(), data, StandardCharsets.UTF_8);
+                de.crafterteam.monopoly.util.SafeFile.write(new File(dir, p.id + ".yml").toPath(), data, ticket);
             } catch (IOException e) {
                 plugin.getLogger().warning("Profil " + p.id + " nicht gespeichert: " + e.getMessage());
             }
